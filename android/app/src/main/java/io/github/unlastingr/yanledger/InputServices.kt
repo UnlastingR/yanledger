@@ -117,7 +117,7 @@ class TransactionNotificationService : NotificationListenerService() {
         val notification = sbn.notification ?: return
         if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         val extras = notification.extras ?: return
-        val title = extras.getCharSequence(Notification.EXTRA_TITLE).orEmpty()
+        val title = extras.getCharSequence(Notification.EXTRA_TITLE) ?: ""
         val body = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
             ?: extras.getCharSequence(Notification.EXTRA_TEXT) ?: return
         if (title.length + body.length + 1 > MAX_TEXT_CHARS) return
