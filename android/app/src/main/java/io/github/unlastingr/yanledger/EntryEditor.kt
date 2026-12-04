@@ -251,8 +251,8 @@ internal fun EntryEditor(
             } else {
                 val categories = type?.categories.orEmpty()
                 if (categories.isNotEmpty()) {
-                    CategoryGrid(categories, category, enabled = !working,
-                        suggested = suggested?.id == category) { category = it }
+                    CategoryGrid(categories, category, enabled = !working, suggested = suggested?.id == category,
+                        compact = candidate != null && LocalConfiguration.current.screenHeightDp < 660) { category = it }
                 } else {
                     Text("请选择收支方向", Modifier.padding(18.dp), color = ledgerMuted,
                         style = MaterialTheme.typography.bodyMedium)
@@ -312,24 +312,26 @@ private fun CategoryGrid(
     active: String,
     enabled: Boolean,
     suggested: Boolean,
+    compact: Boolean,
     pick: (String) -> Unit,
 ) {
+    val gap = if (compact) 3.dp else 5.dp
     LazyVerticalGrid(
         columns = GridCells.Fixed(4),
         modifier = Modifier.fillMaxSize().selectableGroup().testTag("entry_categories"),
-        contentPadding = PaddingValues(horizontal = 9.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+        contentPadding = PaddingValues(horizontal = 9.dp, vertical = if (compact) 4.dp else 10.dp),
+        verticalArrangement = Arrangement.spacedBy(gap),
     ) {
         items(categories, key = { it.id }) { item ->
             val selected = active == item.id
             Column(
                 Modifier.fillMaxWidth().testTag("entry_category_${item.id}")
                     .selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = { pick(item.id) })
-                    .padding(vertical = 5.dp),
+                    .padding(vertical = gap),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(5.dp),
+                verticalArrangement = Arrangement.spacedBy(gap),
             ) {
-                CategoryMark(item.id, 40.dp, selected)
+                CategoryMark(item.id, if (compact) 32.dp else 40.dp, selected)
                 Text(item.label, fontSize = 12.sp, maxLines = 1, color = if (selected) ledgerJade else ledgerInk,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
             }

@@ -1,6 +1,5 @@
 package io.github.unlastingr.yanledger
 
-import android.app.Activity
 import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -56,7 +55,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,7 +72,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.math.BigInteger
 import kotlinx.coroutines.CancellationException
@@ -110,14 +107,6 @@ internal fun LedgerApp(app: InkApplication, shares: MutableStateFlow<SharedText?
     val ledgerPosition = rememberLazyListState()
     var editor by remember { mutableStateOf<EditTarget?>(null) }
     var addAccount by remember { mutableStateOf(false) }
-    val activity = LocalContext.current as? Activity
-    SideEffect {
-        activity?.window?.let { window ->
-            WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars =
-                tab != Tab.LEDGER || editor != null
-        }
-    }
-
     suspend fun importText(text: String): String {
         val result = withContext(Dispatchers.Default) { app.recognition.sharedText(text) }
             ?: return "没有识别到可用交易，请核对分享内容或手工记账"
@@ -159,7 +148,7 @@ internal fun LedgerApp(app: InkApplication, shares: MutableStateFlow<SharedText?
             Scaffold(
                 topBar = {
                     if (tab == Tab.LEDGER) {
-                        Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(ledgerNight))
+                        Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(ledgerPaper))
                     } else {
                         TopAppBar(title = { Text(tab.title, fontWeight = FontWeight.SemiBold) })
                     }
