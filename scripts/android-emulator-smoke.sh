@@ -189,3 +189,4 @@ fi
 
 test "$legacy_import_result" -eq 0
 test "$android_rules_result" -eq 0
+bash scripts/android-legacy-010.sh exercise

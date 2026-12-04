@@ -106,10 +106,15 @@ class LedgerSmoke {
         findText("23.50 CNY").assertIsDisplayed()
     }
 
-    @Test fun restoresLegacyDebugExportThroughPicker() {
+    @Test fun restoresLegacyDebugExportThroughPicker() =
+        restoreLegacyFile("yanledger-legacy-ci.json", 4, "手记验收", "−12.50", "legacy-import-verified")
+
+    @Test fun restoresPublishedFirstPreviewThroughPicker() =
+        restoreLegacyFile("yanledger-0.1.0-ci.json", 1, "首版模拟茶室", "−7.50", "legacy-010-import-verified")
+
+    private fun restoreLegacyFile(name: String, count: Int, note: String, amount: String, screenshot: String) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val resolver = instrumentation.targetContext.contentResolver
-        val name = "yanledger-legacy-ci.json"
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
             put(MediaStore.MediaColumns.MIME_TYPE, "application/json")
@@ -145,12 +150,12 @@ class LedgerSmoke {
         }
         // The picker can close before UiObject acknowledges its click.
         file.click()
-        await("已导入 4 条记录，跳过 0 条相同记录")
-        evidenced("legacy-import-verified")
+        await("已导入 $count 条记录，跳过 0 条相同记录")
+        evidenced(screenshot)
         findText("账单").performClick()
-        scrollLedgerTo("手记验收")
-        findText("手记验收").assertIsDisplayed()
-        findText("−12.50").assertIsDisplayed()
+        scrollLedgerTo(note)
+        findText(note).assertIsDisplayed()
+        findText(amount).assertIsDisplayed()
     }
 
     @Test fun entriesPersistAfterForceStop() {
