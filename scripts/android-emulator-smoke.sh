@@ -12,6 +12,9 @@ emulator_pid=
 collect() {
     local result=$?
     if [[ -n "$emulator_pid" ]]; then
+        if [[ "$result" != 0 ]]; then
+            timeout 10 adb -e exec-out screencap -p > "$evidence/failure-screen.png" 2>/dev/null || true
+        fi
         timeout 15 adb -e logcat -d -t 1500 > "$evidence/logcat.txt" 2>&1 || true
         timeout 15 adb -e pull /sdcard/Download/yanledger-evidence "$evidence/screens" >/dev/null 2>&1 || true
         timeout 10 adb -e emu kill >/dev/null 2>&1 || kill "$emulator_pid" 2>/dev/null || true

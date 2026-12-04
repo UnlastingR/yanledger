@@ -22,39 +22,39 @@ class LedgerSmoke {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
     @Test fun offlineCreateAndConfirm() {
-        compose.onNodeWithText("记一笔").performClick()
+        findText("记一笔").performClick()
         compose.onNodeWithTag("entry_amount").performTextInput("12.50")
-        compose.onNodeWithText("分类 · 请选择").performScrollTo().performClick()
-        compose.onNodeWithText("餐饮").performClick()
+        findText("分类 · 请选择").performScrollTo().performClick()
+        findText("餐饮").performClick()
         compose.onNodeWithTag("entry_note").performScrollTo().performTextInput("手记验收")
-        compose.onNodeWithText("保存账单").performClick()
+        findText("保存账单").performClick()
         await("手记验收")
         evidenced("ledger-before-share")
 
         share(wechat("支付成功", "WX-SMOKE-20261204"))
         await("核对草稿")
         evidenced("recognition-draft")
-        compose.onNodeWithText("核对草稿").performClick()
+        findText("核对草稿").performClick()
         await("餐饮", substring = true)
         evidenced("recognition-confirm")
-        compose.onNodeWithText("确认入账").performClick()
+        findText("确认入账").performClick()
         await("模拟茶室")
     }
 
     @Test fun entriesPersistAfterForceStop() {
         await("手记验收")
         await("模拟茶室")
-        compose.onNodeWithText("模拟茶室").assertIsDisplayed()
+        findText("模拟茶室").assertIsDisplayed()
         evidenced("ledger-after-restart")
-        compose.onNodeWithText("模拟茶室").performClick()
+        findText("模拟茶室").performClick()
         compose.onNodeWithTag("entry_note").performScrollTo().performTextReplacement("模拟茶室·已编辑")
-        compose.onNodeWithText("保存账单").performClick()
+        findText("保存账单").performClick()
         await("模拟茶室·已编辑")
-        compose.onNodeWithText("手记验收").performClick()
-        compose.onNodeWithText("删除").performClick()
-        compose.onNodeWithText("确认删除").performClick()
+        findText("手记验收").performClick()
+        findText("删除").performClick()
+        findText("确认删除").performClick()
         compose.waitUntil(8_000) {
-            compose.onAllNodesWithText("手记验收").fetchSemanticsNodes().isEmpty()
+            compose.onAllNodesWithText("手记验收", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
         }
     }
 
@@ -69,36 +69,36 @@ class LedgerSmoke {
         openRuleSettings()
         install(ledgerJson.encodeToString(updated.copy(schemaVersion = 2)))
         await("此 APK 不支持该规则格式版本")
-        compose.onNodeWithTag("settings_list").performScrollToNode(hasText("微信支付 · v1"))
-        compose.onNodeWithText("微信支付 · v1").assertIsDisplayed()
+        compose.onNodeWithTag("settings_list", useUnmergedTree = true).performScrollToNode(hasText("微信支付 · v1"))
+        findText("微信支付 · v1").assertIsDisplayed()
         install(ledgerJson.encodeToString(updated))
         await("已启用 微信支付 v2")
-        compose.onNodeWithTag("settings_list").performScrollToNode(hasText("微信支付 · v2"))
+        compose.onNodeWithTag("settings_list", useUnmergedTree = true).performScrollToNode(hasText("微信支付 · v2"))
         evidenced("rule-update")
         share(input)
         await("核对草稿")
-        compose.onNodeWithText("核对草稿").performClick()
-        compose.onNodeWithText("丢弃").performClick()
-        compose.onNodeWithText("确认丢弃").performClick()
+        findText("核对草稿").performClick()
+        findText("丢弃").performClick()
+        findText("确认丢弃").performClick()
         await("暂无待确认草稿")
         openRuleSettings()
-        compose.onNodeWithTag("settings_list").performScrollToNode(hasText("切回 v1"))
-        compose.onNodeWithText("切回 v1").performClick()
+        compose.onNodeWithTag("settings_list", useUnmergedTree = true).performScrollToNode(hasText("切回 v1"))
+        findText("切回 v1").performClick()
         await("已回退到 v1")
         share(wechat("模拟新版付款凭证", "WX-SMOKE-NEW-002"))
         await("没有识别到可用交易", substring = true)
     }
 
     private fun openRuleSettings() {
-        compose.onNodeWithText("设置").performClick()
-        compose.onNodeWithTag("settings_list").performScrollToNode(hasText("粘贴规则"))
+        findText("设置").performClick()
+        compose.onNodeWithTag("settings_list", useUnmergedTree = true).performScrollToNode(hasText("粘贴规则"))
     }
 
     private fun install(json: String) {
-        compose.onNodeWithTag("settings_list").performScrollToNode(hasText("粘贴规则"))
-        compose.onNodeWithText("粘贴规则").performClick()
+        compose.onNodeWithTag("settings_list", useUnmergedTree = true).performScrollToNode(hasText("粘贴规则"))
+        findText("粘贴规则").performClick()
         compose.onNodeWithTag("rule_input").performTextInput(json)
-        compose.onNodeWithText("应用规则").performClick()
+        findText("应用规则").performClick()
     }
 
     private fun share(text: String) {
@@ -112,9 +112,11 @@ class LedgerSmoke {
         }
     }
 
+    private fun findText(value: String) = compose.onNodeWithText(value, useUnmergedTree = true)
+
     private fun await(text: String, substring: Boolean = false) {
         compose.waitUntil(12_000) {
-            compose.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithText(text, substring = substring, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         }
     }
 
