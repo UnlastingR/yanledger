@@ -315,7 +315,7 @@ private fun CategoryGrid(
     compact: Boolean,
     pick: (String) -> Unit,
 ) {
-    val gap = if (compact) 3.dp else 5.dp
+    val gap = if (compact) 2.dp else 5.dp
     LazyVerticalGrid(
         columns = GridCells.Fixed(4),
         modifier = Modifier.fillMaxSize().selectableGroup().testTag("entry_categories"),
@@ -332,7 +332,8 @@ private fun CategoryGrid(
                 verticalArrangement = Arrangement.spacedBy(gap),
             ) {
                 CategoryMark(item.id, if (compact) 32.dp else 40.dp, selected)
-                Text(item.label, fontSize = 12.sp, maxLines = 1, color = if (selected) ledgerJade else ledgerInk,
+                Text(item.label, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1,
+                    color = if (selected) ledgerJade else ledgerInk,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
             }
         }
