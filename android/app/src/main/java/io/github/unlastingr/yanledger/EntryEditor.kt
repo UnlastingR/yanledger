@@ -47,6 +47,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -92,6 +93,7 @@ internal fun EntryEditor(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     val noteFocus = remember { FocusRequester() }
     val currency = Currency.valueOf(choices[account]?.currency ?: "CNY")
 
@@ -176,6 +178,8 @@ internal fun EntryEditor(
                             perform {
                                 val kind = requireNotNull(type) { "请选择收支方向" }
                                 val minor = requireNotNull(currency.parseMinor(amount.removeSuffix("."))) { "金额格式不符合该币种" }
+                                focus.clearFocus()
+                                keyboard?.hide()
                                 save(Entry(kind.wire, minor, currency.name, account, to, category, date, note.trim()))
                             }
                         },

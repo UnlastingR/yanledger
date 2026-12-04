@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -13,6 +14,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.time.LocalDate
@@ -38,7 +41,7 @@ class LedgerSmoke {
     }
 
     @Test fun offlineCreateAndConfirm() {
-        findText("记一笔").performClick()
+        openQuickEntry()
         enterAmount("12.50")
         selectCategory("food")
         evidenced("02-quick-entry")
@@ -49,14 +52,14 @@ class LedgerSmoke {
         compose.onNodeWithTag("entry_save").performClick()
         await("手记验收")
 
-        findText("记一笔").performClick()
+        openQuickEntry()
         compose.onNodeWithTag("entry_type_income").performClick()
         enterAmount("56")
         selectCategory("salary")
         compose.onNodeWithTag("entry_save").performClick()
         await("+56.00")
 
-        findText("记一笔").performClick()
+        openQuickEntry()
         compose.onNodeWithTag("entry_type_transfer").performClick()
         enterAmount("8")
         compose.onNodeWithTag("amount_collapse").performClick()
@@ -208,6 +211,18 @@ class LedgerSmoke {
                 putExtra(Intent.EXTRA_TEXT, text)
                 addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
             })
+        }
+    }
+
+    private fun openQuickEntry() {
+        compose.waitUntil(8_000) {
+            compose.runOnUiThread {
+                ViewCompat.getRootWindowInsets(activity.window.decorView)?.isVisible(WindowInsetsCompat.Type.ime()) != true
+            }
+        }
+        findText("记一笔").performClick()
+        compose.waitUntil(8_000) {
+            compose.onAllNodesWithTag("amount_keypad").fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
         }
     }
 
