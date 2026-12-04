@@ -136,7 +136,11 @@ run_test 'LedgerSmoke#retainsConfirmedEntryAndPendingDraftAfterUpgrade' 'upgrade
 # Clear synthetic data only after verifying the in-place upgrade.
 adb -e shell pm clear "$app"
 adb -e push "$legacy/yanledger-legacy-ci.json" /sdcard/Download/yanledger-legacy-ci.json
-run_test 'LedgerSmoke#restoresLegacyDebugExportThroughPicker' 'upgrade-05-debug-export-import'
+legacy_import_result=0
+run_test 'LedgerSmoke#restoresLegacyDebugExportThroughPicker' 'upgrade-05-debug-export-import' || legacy_import_result=$?
+if [[ "$legacy_import_result" != 0 ]]; then
+    timeout 10 adb -e exec-out screencap -p > "$evidence/legacy-import-failure.png" || true
+fi
 adb -e shell pm clear "$app"
 
 run_test 'LedgerSmoke#offlineCreateAndConfirm'
@@ -147,7 +151,8 @@ run_test 'LedgerSmoke#rulesUpdateAndRollbackWithoutRestart'
 adb -e shell am force-stop "$app"
 run_test 'LedgerSmoke#settledOrderDetailsThroughAndroidShare'
 run_test 'DraftStoreTest#confirmationAtomicAndSameAmountNotDropped'
-run_test 'RuleAndArchiveTest#signedHttpsRuleChangesTheRunningAndroidRecognizer'
+android_rules_result=0
+run_test 'RuleAndArchiveTest#signedHttpsRuleChangesTheRunningAndroidRecognizer' || android_rules_result=$?
 run_test 'RuleAndArchiveTest#archivePreservesAccountAndTransferAndRejectsCollisionsAtomically'
 run_test 'RuleAndArchiveTest#messagingAndGroupedNotificationsCannotBecomeTransactions'
 
@@ -167,3 +172,6 @@ else
     grep -q 'smsAuthorization=unavailable' "$evidence/SelfHostedSmoke-optsInThroughAndroidPermissionUi.txt"
     printf 'Android runtime authorization was unavailable; SMS delivery was not exercised.\n' | tee "$evidence/sms-delivery-unverified.txt"
 fi
+
+test "$legacy_import_result" -eq 0
+test "$android_rules_result" -eq 0

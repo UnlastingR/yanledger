@@ -15,9 +15,8 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
-import androidx.test.uiautomator.Until
+import androidx.test.uiautomator.UiSelector
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -53,10 +52,10 @@ class SelfHostedSmoke {
         hideKeyboard(device)
         scrollTo("授权并开启短信自动识别")
         find("授权并开启短信自动识别").performClick()
-        val allow = device.wait(Until.findObject(By.res(java.util.regex.Pattern.compile(".*:id/permission_allow_button"))), 8_000)
-        allow?.click()
+        val allow = device.findObject(UiSelector().resourceIdMatches(".*:id/permission_allow_button"))
+        val accepted = allow.waitForExists(8_000) && allow.click()
 
-        if (allow != null) {
+        if (accepted) {
             await("短信自动识别已开启 · 工商银行 · 5550100")
             assertEquals(SmsProfile("工商银行", "5550100"), optIn.profile())
         } else {

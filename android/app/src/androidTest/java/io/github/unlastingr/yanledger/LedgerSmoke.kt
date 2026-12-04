@@ -18,9 +18,8 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
-import androidx.test.uiautomator.Until
+import androidx.test.uiautomator.UiSelector
 import java.time.LocalDate
 import org.junit.Before
 import org.junit.Rule
@@ -108,14 +107,19 @@ class LedgerSmoke {
         findText("账本文件").performClick()
         findText("导入账本").performClick()
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        val filename = By.text("yanledger-legacy-ci.json")
-        if (!device.wait(Until.hasObject(filename), 2_000)) {
-            device.findObject(By.desc("Show roots"))?.click()
-            device.wait(Until.findObject(By.text("Downloads")), 8_000)?.click()
+        val file = device.findObject(UiSelector().text("yanledger-legacy-ci.json"))
+        if (!file.waitForExists(2_000)) {
+            val roots = device.findObject(UiSelector().description("Show roots"))
+            if (roots.exists()) roots.click()
+            device.waitForIdle(3_000)
+            val downloads = device.findObject(UiSelector().text("Downloads").resourceIdMatches(".*:id/title"))
+            check(downloads.waitForExists(8_000) && downloads.click()) {
+                "Android document picker did not open Downloads"
+            }
         }
-        requireNotNull(device.wait(Until.findObject(filename), 8_000)) {
+        check(file.waitForExists(8_000) && file.click()) {
             "Android document picker did not show the synthetic backup"
-        }.click()
+        }
         await("已导入 4 条记录，跳过 0 条相同记录")
         findText("账单").performClick()
         scrollLedgerTo("手记验收")
