@@ -3,9 +3,9 @@ package io.github.unlastingr.yanledger
 import android.app.DatePickerDialog
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -42,6 +42,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -54,7 +56,7 @@ import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun EntryEditor(
     target: EditTarget,
@@ -90,7 +92,22 @@ internal fun EntryEditor(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val focus = LocalFocusManager.current
+    val noteFocus = remember { FocusRequester() }
     val currency = Currency.valueOf(choices[account]?.currency ?: "CNY")
+
+    fun chooseAccount(id: String) {
+        if (choices[account]?.currency != choices[id]?.currency) amount = ""
+        if (account != id) to = ""
+        account = id
+    }
+
+    fun chooseDate() {
+        focus.clearFocus()
+        val initial = runCatching { LocalDate.parse(date) }.getOrDefault(LocalDate.now())
+        DatePickerDialog(context, { _, year, month, day ->
+            date = LocalDate.of(year, month + 1, day).toString()
+        }, initial.year, initial.monthValue - 1, initial.dayOfMonth).show()
+    }
 
     fun perform(action: suspend () -> Unit) {
         working = true
@@ -137,9 +154,19 @@ internal fun EntryEditor(
             Surface(shadowElevation = 3.dp) {
                 Column(Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp)) {
                     if (keypadVisible) {
-                        AmountKeypad(currency, amount, { amount = updateAmount(amount, it, currency) }) {
-                            keypadVisible = false
-                        }
+                        AmountKeypad(
+                            currency = currency,
+                            amount = amount,
+                            key = { amount = updateAmount(amount, it, currency) },
+                            account = { modifier ->
+                                Choice(if (type == EntryType.TRANSFER) "转出" else "账户", "",
+                                    choices.map { (id, value) -> id to "${value.name} · ${value.currency}" },
+                                    modifier = modifier, compact = true, select = ::chooseAccount)
+                            },
+                            date = ::chooseDate,
+                            note = { keypadVisible = false; noteFocus.requestFocus() },
+                            collapse = { keypadVisible = false },
+                        )
                     }
                     error?.let { Text(it, Modifier.padding(bottom = 6.dp), color = MaterialTheme.colorScheme.error) }
                     Button(
@@ -214,7 +241,8 @@ internal fun EntryEditor(
             if (categories.isNotEmpty()) {
                 Column {
                     Text("分类", style = MaterialTheme.typography.labelLarge)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         categories.forEach { item ->
                             FilterChip(selected = category == item.id, onClick = { category = item.id },
                                 modifier = Modifier.testTag("entry_category_${item.id}"),
@@ -242,18 +270,12 @@ internal fun EntryEditor(
                 label = { Text("日期 YYYY-MM-DD") },
                 singleLine = true,
                 trailingIcon = {
-                    TextButton(onClick = {
-                        focus.clearFocus()
-                        val initial = runCatching { LocalDate.parse(date) }.getOrDefault(LocalDate.now())
-                        DatePickerDialog(context, { _, year, month, day ->
-                            date = LocalDate.of(year, month + 1, day).toString()
-                        }, initial.year, initial.monthValue - 1, initial.dayOfMonth).show()
-                    }) { Text("日历") }
+                    TextButton(onClick = ::chooseDate) { Text("日历") }
                 },
             )
             OutlinedTextField(
                 note, { note = it.take(480) },
-                Modifier.fillMaxWidth().testTag("entry_note").onFocusChanged { if (it.isFocused) keypadVisible = false },
+                Modifier.fillMaxWidth().testTag("entry_note").focusRequester(noteFocus).onFocusChanged { if (it.isFocused) keypadVisible = false },
                 label = { Text("备注") }, maxLines = 3,
             )
         }
@@ -276,11 +298,22 @@ internal fun EntryEditor(
 }
 
 @Composable
-private fun AmountKeypad(currency: Currency, amount: String, key: (String) -> Unit, collapse: () -> Unit) {
+private fun AmountKeypad(
+    currency: Currency,
+    amount: String,
+    key: (String) -> Unit,
+    account: @Composable (Modifier) -> Unit,
+    date: () -> Unit,
+    note: () -> Unit,
+    collapse: () -> Unit,
+) {
     Column(Modifier.testTag("amount_keypad")) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(enabled = amount.isNotEmpty(), onClick = { key("clear") }) { Text("清空") }
-            TextButton(onClick = collapse) { Text("收起键盘") }
+        Row(Modifier.fillMaxWidth()) {
+            account(Modifier.weight(1f))
+            KeypadAction("日期", Modifier.weight(1f), onClick = date)
+            KeypadAction("备注", Modifier.weight(1f).testTag("amount_note"), onClick = note)
+            KeypadAction("清空", Modifier.weight(1f), enabled = amount.isNotEmpty(), onClick = { key("clear") })
+            KeypadAction("收起", Modifier.weight(1f).testTag("amount_collapse"), onClick = collapse)
         }
         val rows = listOf(listOf("1", "2", "3"), listOf("4", "5", "6"),
             listOf("7", "8", "9"), listOf(".", "0", "backspace"))
@@ -299,6 +332,13 @@ private fun AmountKeypad(currency: Currency, amount: String, key: (String) -> Un
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun KeypadAction(label: String, modifier: Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+    TextButton(onClick = onClick, modifier = modifier, enabled = enabled, contentPadding = PaddingValues(0.dp)) {
+        Text(label)
     }
 }
 
@@ -341,11 +381,21 @@ internal fun AccountDialog(dismiss: () -> Unit, save: suspend (String, Currency)
 }
 
 @Composable
-private fun <T> Choice(label: String, current: String, options: List<Pair<T, String>>, select: (T) -> Unit) {
+private fun <T> Choice(
+    label: String,
+    current: String,
+    options: List<Pair<T, String>>,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    select: (T) -> Unit,
+) {
     var expanded by remember { mutableStateOf(false) }
-    androidx.compose.foundation.layout.Box {
-        OutlinedButton(onClick = { expanded = true }, enabled = options.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
-            Text("$label · $current")
+    androidx.compose.foundation.layout.Box(modifier) {
+        if (compact) {
+            KeypadAction(label, Modifier.fillMaxWidth(), enabled = options.isNotEmpty()) { expanded = true }
+        } else {
+            OutlinedButton(onClick = { expanded = true }, enabled = options.isNotEmpty(),
+                modifier = Modifier.fillMaxWidth()) { Text("$label · $current") }
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { (id, name) ->
