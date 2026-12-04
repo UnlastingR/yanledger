@@ -1,7 +1,6 @@
 package io.github.unlastingr.yanledger
 
-import java.nio.file.Files
-import java.nio.file.Path
+import java.io.File
 import kotlin.system.measureNanoTime
 import kotlinx.serialization.Serializable
 import org.junit.Assert.assertEquals
@@ -27,7 +26,7 @@ private data class Sample(
 
 class RecognitionTest {
     private val bundled = Source.entries.associateWith { source ->
-        parseRule(Files.readString(Path.of("src/main/assets/recognition/${source.key}.json")))
+        parseRule(File("src/main/assets/recognition/${source.key}.json").readText())
     }
     private val samples = javaClass.getResourceAsStream("/recognition/cases.json")!!.reader().use {
         ledgerJson.decodeFromString<List<Sample>>(it.readText())

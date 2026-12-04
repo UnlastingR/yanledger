@@ -19,7 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBox
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -74,7 +74,7 @@ private val pine = Color(0xFF23604D)
 private val paper = Color(0xFFFFFDF7)
 
 private enum class Tab(val title: String, val icon: ImageVector) {
-    LEDGER("账单", Icons.Default.List),
+    LEDGER("账单", Icons.AutoMirrored.Filled.List),
     DRAFTS("待确认", Icons.Default.Edit),
     ACCOUNTS("账户", Icons.Default.AccountBox),
     SETTINGS("设置", Icons.Default.Settings),
