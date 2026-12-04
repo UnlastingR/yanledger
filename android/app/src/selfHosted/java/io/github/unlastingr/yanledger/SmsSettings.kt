@@ -25,6 +25,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -32,6 +34,8 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 @Composable
 internal fun SmsSettings(app: InkApplication) {
     val context = LocalContext.current
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     val optIn = remember(app) { SmsOptIn(app) }
     var profile by remember { mutableStateOf(optIn.profile()) }
     var granted by remember { mutableStateOf(optIn.granted()) }
@@ -89,9 +93,18 @@ internal fun SmsSettings(app: InkApplication) {
         OutlinedTextField(sender, { sender = it.take(21) }, Modifier.fillMaxWidth().testTag("bank_sms_sender"),
             singleLine = true, label = { Text("银行短信发送号码") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
-        Button(enabled = bank.isNotEmpty() && validSenderNumber(sender.trim()), onClick = {
-            if (granted) enable() else permission.launch(Manifest.permission.RECEIVE_SMS)
-        }) { Text("授权并开启短信自动识别") }
+        Button(
+            modifier = Modifier.testTag("bank_sms_enable"),
+            enabled = bank.isNotEmpty() && validSenderNumber(sender.trim()),
+            onClick = {
+                focus.clearFocus(force = true)
+                keyboard?.hide()
+                if (granted) enable() else {
+                    message = "正在请求 Android 短信授权"
+                    permission.launch(Manifest.permission.RECEIVE_SMS)
+                }
+            },
+        ) { Text("授权并开启短信自动识别") }
         if (!granted && message.isNotEmpty()) {
             OutlinedButton(onClick = {
                 context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,

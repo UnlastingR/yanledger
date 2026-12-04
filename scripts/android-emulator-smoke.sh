@@ -135,7 +135,7 @@ run_test 'LedgerSmoke#retainsConfirmedEntryAndPendingDraftAfterUpgrade' 'upgrade
 
 # Clear synthetic data only after verifying the in-place upgrade.
 adb -e shell pm clear "$app"
-adb -e push "$legacy/yanledger-legacy-ci.json" /sdcard/Download/yanledger-legacy-ci.json
+adb -e push "$legacy/yanledger-legacy-ci.json" /data/local/tmp/yanledger-legacy-ci.json
 legacy_import_result=0
 run_test 'LedgerSmoke#restoresLegacyDebugExportThroughPicker' 'upgrade-05-debug-export-import' || legacy_import_result=$?
 if [[ "$legacy_import_result" != 0 ]]; then
@@ -162,11 +162,21 @@ adb -e install "$self_hosted"
 adb -e install "$apks/androidTest/selfHosted/debug/app-selfHosted-debug-androidTest.apk"
 run_test 'SelfHostedSmoke#optsInThroughAndroidPermissionUi'
 if grep -q 'smsAuthorization=granted' "$evidence/SelfHostedSmoke-optsInThroughAndroidPermissionUi.txt"; then
+    # Instrumentation must be running before delivery. Starting it force-stops the target app.
+    run_test 'SelfHostedSmoke#onlyAllowedTransactionBecomesAnAutomaticDraft' &
+    delivery_test=$!
+    delivery_log="$evidence/SelfHostedSmoke-onlyAllowedTransactionBecomesAnAutomaticDraft.txt"
+    for attempt in $(seq 1 25); do
+        if grep -qs 'smsDelivery=ready' "$delivery_log"; then break; fi
+        kill -0 "$delivery_test"
+        sleep 1
+    done
+    grep -q 'smsDelivery=ready' "$delivery_log"
     # Use the emulator's telephony console and Android's real protected broadcast.
     adb -e emu sms send 5550101 '【工商银行】尾号0101 2026-12-04 08:28 支出CNY 17.20元。'
     adb -e emu sms send 5550100 '【工商银行】尾号0101 2026-12-04 08:29 支出CNY 17.30元。验证码000000'
     adb -e emu sms send 5550100 '【工商银行】尾号0101 2026-12-04 08:30 支出CNY 18.20元。'
-    run_test 'SelfHostedSmoke#onlyAllowedTransactionBecomesAnAutomaticDraft'
+    wait "$delivery_test"
     run_test 'SelfHostedSmoke#keepsManualSharingWithAutomaticSmsDisabled'
 else
     grep -q 'smsAuthorization=unavailable' "$evidence/SelfHostedSmoke-optsInThroughAndroidPermissionUi.txt"

@@ -2,7 +2,10 @@ package io.github.unlastingr.yanledger
 
 import android.content.Intent
 import android.os.Bundle
+import android.os.ParcelFileDescriptor
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -10,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -44,6 +48,12 @@ class SelfHostedSmoke {
         assertNull(optIn.profile())
         assertFalse(optIn.granted())
         find("设置").performClick()
+        if (!optIn.supported()) {
+            scrollTo("此设备未提供短信接收能力。可用分享或粘贴。")
+            find("此设备未提供短信接收能力。可用分享或粘贴。").assertIsDisplayed()
+            smsStatus("smsAuthorization", "unavailable")
+            return
+        }
         scrollTo("选择银行")
         find("选择银行").performClick()
         find("工商银行").performClick()
@@ -51,25 +61,28 @@ class SelfHostedSmoke {
         val device = UiDevice.getInstance(instrumentation)
         hideKeyboard(device)
         scrollTo("授权并开启短信自动识别")
-        find("授权并开启短信自动识别").performClick()
+        compose.onNodeWithTag("bank_sms_enable").assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.OnClick)
         val allow = device.findObject(UiSelector().resourceIdMatches(".*:id/permission_allow_button"))
-        val accepted = allow.waitForExists(8_000) && allow.click()
+        val allowText = device.findObject(UiSelector().text("Allow").clickable(true))
+        val accepted = if (allow.waitForExists(5_000)) allow.click() else allowText.exists() && allowText.click()
+        if (!accepted) capture("sms-runtime-permission")
 
         if (accepted) {
             await("短信自动识别已开启 · 工商银行 · 5550100")
             assertEquals(SmsProfile("工商银行", "5550100"), optIn.profile())
         } else {
-            await("系统未授权接收新短信。可通过短信分享入口继续记账。")
+            scrollTo("系统未授权接收新短信。可通过短信分享入口继续记账。")
+            find("系统未授权接收新短信。可通过短信分享入口继续记账。").assertIsDisplayed()
             assertNull(optIn.profile())
         }
-        instrumentation.sendStatus(2, Bundle().apply {
-            putString("smsAuthorization", if (optIn.granted()) "granted" else "unavailable")
-        })
+        smsStatus("smsAuthorization", if (optIn.granted()) "granted" else "unavailable")
     }
 
     @Test fun onlyAllowedTransactionBecomesAnAutomaticDraft() {
         assertEquals(SmsProfile("工商银行", "5550100"), optIn.profile())
         find("待确认").performClick()
+        smsStatus("smsDelivery", "ready")
         await("银行交易短信 · 短信自动")
         find("1 笔待确认").assertIsDisplayed()
         find("18.20 CNY").assertIsDisplayed()
@@ -91,6 +104,19 @@ class SelfHostedSmoke {
         find("识别文字").performClick()
         list.performScrollToNode(hasText("银行交易短信 · 短信分享"))
         find("银行交易短信 · 短信分享").assertIsDisplayed()
+    }
+
+    private fun smsStatus(key: String, value: String) =
+        instrumentation.sendStatus(2, Bundle().apply { putString(key, value) })
+
+    private fun capture(name: String) {
+        val folder = "/sdcard/Download/yanledger-evidence"
+        ParcelFileDescriptor.AutoCloseInputStream(
+            instrumentation.uiAutomation.executeShellCommand("mkdir -p $folder"),
+        ).use { it.readBytes() }
+        ParcelFileDescriptor.AutoCloseInputStream(
+            instrumentation.uiAutomation.executeShellCommand("screencap -p $folder/$name.png"),
+        ).use { it.readBytes() }
     }
 
     private fun hideKeyboard(device: UiDevice) {

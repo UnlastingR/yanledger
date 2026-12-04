@@ -1,6 +1,10 @@
 package io.github.unlastingr.yanledger
 
+import android.content.ContentValues
 import android.content.Intent
+import android.os.Environment
+import android.os.ParcelFileDescriptor
+import android.provider.MediaStore
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasText
@@ -103,11 +107,30 @@ class LedgerSmoke {
     }
 
     @Test fun restoresLegacyDebugExportThroughPicker() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val resolver = instrumentation.targetContext.contentResolver
+        val name = "yanledger-legacy-ci.json"
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(MediaStore.MediaColumns.MIME_TYPE, "application/json")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val download = requireNotNull(resolver.insert(
+            MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values,
+        ))
+        ParcelFileDescriptor.AutoCloseInputStream(
+            instrumentation.uiAutomation.executeShellCommand("cat /data/local/tmp/$name"),
+        ).use { fixture ->
+            requireNotNull(resolver.openOutputStream(download)).use { fixture.copyTo(it) }
+        }
+        resolver.update(download, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+
         findText("设置").performClick()
         findText("账本文件").performClick()
         findText("导入账本").performClick()
-        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        val file = device.findObject(UiSelector().text("yanledger-legacy-ci.json"))
+        val device = UiDevice.getInstance(instrumentation)
+        val file = device.findObject(UiSelector().text(name))
         if (!file.waitForExists(2_000)) {
             val roots = device.findObject(UiSelector().description("Show roots"))
             if (roots.exists()) roots.click()
@@ -117,8 +140,9 @@ class LedgerSmoke {
                 "Android document picker did not open Downloads"
             }
         }
-        check(file.waitForExists(8_000) && file.click()) {
-            "Android document picker did not show the synthetic backup"
+        if (!file.waitForExists(8_000) || !file.click()) {
+            evidenced("legacy-picker")
+            error("Android document picker did not show the published synthetic backup")
         }
         await("已导入 4 条记录，跳过 0 条相同记录")
         findText("账单").performClick()
