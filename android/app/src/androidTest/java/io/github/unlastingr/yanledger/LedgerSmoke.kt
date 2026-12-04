@@ -121,9 +121,11 @@ class LedgerSmoke {
     private fun evidenced(label: String) {
         // The hosted test app contains only scripted, fictional purchases.
         val device = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
-        android.os.ParcelFileDescriptor.AutoCloseInputStream(device.uiAutomation.executeShellCommand(
-            "mkdir -p /sdcard/Download/yanledger-evidence && screencap -p /sdcard/Download/yanledger-evidence/$label.png",
-        )).use { it.readBytes() }
+        val folder = "/sdcard/Download/yanledger-evidence"
+        listOf("mkdir -p $folder", "screencap -p $folder/$label.png").forEach { command ->
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(device.uiAutomation.executeShellCommand(command))
+                .use { it.readBytes() }
+        }
     }
 
     private fun wechat(title: String, reference: String) = """
