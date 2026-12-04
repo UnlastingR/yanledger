@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
@@ -65,16 +66,26 @@ class SelfHostedSmoke {
             .performSemanticsAction(SemanticsActions.OnClick)
         val allow = device.findObject(UiSelector().resourceIdMatches(".*:id/permission_allow_button"))
         val allowText = device.findObject(UiSelector().text("Allow").clickable(true))
-        val accepted = if (allow.waitForExists(5_000)) allow.click() else allowText.exists() && allowText.click()
-        if (!accepted) capture("sms-runtime-permission")
+        if (allow.waitForExists(5_000)) allow.click() else if (allowText.exists()) allowText.click()
 
-        if (accepted) {
-            await("短信自动识别已开启 · 工商银行 · 5550100")
-            assertEquals(SmsProfile("工商银行", "5550100"), optIn.profile())
-        } else {
-            scrollTo("系统未授权接收新短信。可通过短信分享入口继续记账。")
-            find("系统未授权接收新短信。可通过短信分享入口继续记账。").assertIsDisplayed()
-            assertNull(optIn.profile())
+        val denied = "系统未授权接收新短信。可通过短信分享入口继续记账。"
+        try {
+            // Android can finish the permission dialog before the click reports an acknowledgement.
+            compose.waitUntil(12_000) {
+                optIn.profile() != null || compose.onAllNodesWithText(denied, useUnmergedTree = true)
+                    .fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+            }
+            if (optIn.granted()) {
+                assertEquals(SmsProfile("工商银行", "5550100"), optIn.profile())
+                await("短信自动识别已开启 · 工商银行 · 5550100")
+            } else {
+                scrollTo(denied)
+                find(denied).assertIsDisplayed()
+                assertNull(optIn.profile())
+            }
+        } catch (failure: Throwable) {
+            capture("sms-runtime-permission")
+            throw failure
         }
         smsStatus("smsAuthorization", if (optIn.granted()) "granted" else "unavailable")
     }
@@ -86,6 +97,7 @@ class SelfHostedSmoke {
         await("银行交易短信 · 短信自动")
         find("1 笔待确认").assertIsDisplayed()
         find("18.20 CNY").assertIsDisplayed()
+        capture("sms-automatic-verified")
     }
 
     @Test fun keepsManualSharingWithAutomaticSmsDisabled() {
@@ -102,7 +114,8 @@ class SelfHostedSmoke {
         hideKeyboard(UiDevice.getInstance(instrumentation))
         list.performScrollToNode(hasText("识别文字"))
         find("识别文字").performClick()
-        list.performScrollToNode(hasText("银行交易短信 · 短信分享"))
+        list.performScrollToIndex(0)
+        await("银行交易短信 · 短信分享")
         find("银行交易短信 · 短信分享").assertIsDisplayed()
     }
 

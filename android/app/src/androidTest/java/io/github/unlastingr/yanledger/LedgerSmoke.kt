@@ -136,15 +136,17 @@ class LedgerSmoke {
             if (roots.exists()) roots.click()
             device.waitForIdle(3_000)
             val downloads = device.findObject(UiSelector().text("Downloads").resourceIdMatches(".*:id/title"))
-            check(downloads.waitForExists(8_000) && downloads.click()) {
-                "Android document picker did not open Downloads"
-            }
+            check(downloads.waitForExists(8_000)) { "Android document picker did not show Downloads" }
+            downloads.click()
         }
-        if (!file.waitForExists(8_000) || !file.click()) {
+        if (!file.waitForExists(8_000)) {
             evidenced("legacy-picker")
             error("Android document picker did not show the published synthetic backup")
         }
+        // The picker can close before UiObject acknowledges its click.
+        file.click()
         await("已导入 4 条记录，跳过 0 条相同记录")
+        evidenced("legacy-import-verified")
         findText("账单").performClick()
         scrollLedgerTo("手记验收")
         findText("手记验收").assertIsDisplayed()
