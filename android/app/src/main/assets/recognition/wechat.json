@@ -1,0 +1,281 @@
+{
+  "schemaVersion": 1,
+  "source": "wechat",
+  "version": 1,
+  "layouts": [
+    {
+      "id": "payment",
+      "scenario": "payment",
+      "channels": [
+        "page",
+        "text",
+        "notification"
+      ],
+      "titles": [
+        "支付成功",
+        "支付账单详情",
+        "微信付款通知"
+      ],
+      "success": [
+        "支付成功",
+        "已支付"
+      ],
+      "statusLabels": [
+        "交易状态",
+        "状态"
+      ],
+      "amountLabels": [
+        "支付金额",
+        "实付金额"
+      ],
+      "directionLabels": [
+        "交易方向",
+        "收支"
+      ],
+      "timeLabels": [
+        "交易时间",
+        "完成时间"
+      ],
+      "referenceLabels": [
+        "交易单号",
+        "微信支付单号"
+      ],
+      "merchantLabels": [
+        "商户",
+        "交易对方"
+      ]
+    },
+    {
+      "id": "receipt",
+      "scenario": "receipt",
+      "channels": [
+        "page",
+        "text",
+        "notification"
+      ],
+      "titles": [
+        "微信收款通知",
+        "收款详情"
+      ],
+      "success": [
+        "收款成功",
+        "已收款"
+      ],
+      "statusLabels": [
+        "交易状态",
+        "状态"
+      ],
+      "amountLabels": [
+        "收款金额"
+      ],
+      "directionLabels": [
+        "交易方向",
+        "收支"
+      ],
+      "timeLabels": [
+        "交易时间",
+        "完成时间"
+      ],
+      "referenceLabels": [
+        "交易单号"
+      ],
+      "merchantLabels": [
+        "商户",
+        "交易对方"
+      ]
+    },
+    {
+      "id": "refund",
+      "scenario": "refund",
+      "channels": [
+        "page",
+        "text",
+        "notification"
+      ],
+      "titles": [
+        "退款详情",
+        "微信退款通知"
+      ],
+      "success": [
+        "退款成功",
+        "退款已到账"
+      ],
+      "statusLabels": [
+        "交易状态",
+        "状态"
+      ],
+      "amountLabels": [
+        "退款金额"
+      ],
+      "directionLabels": [
+        "交易方向",
+        "收支"
+      ],
+      "timeLabels": [
+        "交易时间",
+        "完成时间"
+      ],
+      "referenceLabels": [
+        "退款单号"
+      ],
+      "merchantLabels": [
+        "商户",
+        "交易对方"
+      ]
+    },
+    {
+      "id": "transfer_out",
+      "scenario": "transfer_out",
+      "channels": [
+        "page",
+        "text",
+        "notification"
+      ],
+      "titles": [
+        "转出详情",
+        "微信转出通知"
+      ],
+      "success": [
+        "已收款",
+        "转账成功",
+        "转账已到账"
+      ],
+      "statusLabels": [
+        "交易状态",
+        "状态"
+      ],
+      "amountLabels": [
+        "转账金额"
+      ],
+      "directionLabels": [
+        "交易方向",
+        "收支"
+      ],
+      "timeLabels": [
+        "交易时间",
+        "完成时间"
+      ],
+      "referenceLabels": [
+        "交易单号"
+      ],
+      "merchantLabels": [
+        "商户",
+        "交易对方"
+      ]
+    },
+    {
+      "id": "transfer_in",
+      "scenario": "transfer_in",
+      "channels": [
+        "page",
+        "text",
+        "notification"
+      ],
+      "titles": [
+        "转入详情",
+        "微信转入通知"
+      ],
+      "success": [
+        "已收款",
+        "转账成功",
+        "转账已到账"
+      ],
+      "statusLabels": [
+        "交易状态",
+        "状态"
+      ],
+      "amountLabels": [
+        "转账金额"
+      ],
+      "directionLabels": [
+        "交易方向",
+        "收支"
+      ],
+      "timeLabels": [
+        "交易时间",
+        "完成时间"
+      ],
+      "referenceLabels": [
+        "交易单号"
+      ],
+      "merchantLabels": [
+        "商户",
+        "交易对方"
+      ]
+    },
+    {
+      "id": "red_out",
+      "scenario": "red_packet_out",
+      "channels": [
+        "page",
+        "text"
+      ],
+      "titles": [
+        "发出红包详情"
+      ],
+      "success": [
+        "发出成功",
+        "已领取"
+      ],
+      "statusLabels": [
+        "交易状态",
+        "状态"
+      ],
+      "amountLabels": [
+        "红包金额"
+      ],
+      "directionLabels": [
+        "交易方向",
+        "收支"
+      ],
+      "timeLabels": [
+        "交易时间",
+        "完成时间"
+      ],
+      "referenceLabels": [
+        "交易单号"
+      ],
+      "merchantLabels": [
+        "商户",
+        "交易对方"
+      ]
+    },
+    {
+      "id": "red_in",
+      "scenario": "red_packet_in",
+      "channels": [
+        "page",
+        "text"
+      ],
+      "titles": [
+        "收到红包详情"
+      ],
+      "success": [
+        "领取成功",
+        "已领取"
+      ],
+      "statusLabels": [
+        "交易状态",
+        "状态"
+      ],
+      "amountLabels": [
+        "红包金额"
+      ],
+      "directionLabels": [
+        "交易方向",
+        "收支"
+      ],
+      "timeLabels": [
+        "交易时间",
+        "完成时间"
+      ],
+      "referenceLabels": [
+        "交易单号"
+      ],
+      "merchantLabels": [
+        "商户",
+        "交易对方"
+      ]
+    }
+  ]
+}

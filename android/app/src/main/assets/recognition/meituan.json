@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 1,
+  "source": "meituan",
+  "version": 2,
+  "layouts": [
+    {
+      "id": "payment",
+      "scenario": "payment",
+      "channels": [
+        "page",
+        "text"
+      ],
+      "titles": [
+        "美团支付详情",
+        "美团外卖订单"
+      ],
+      "success": [
+        "支付成功",
+        "已支付"
+      ],
+      "statusLabels": [
+        "交易状态",
+        "状态"
+      ],
+      "amountLabels": [
+        "支付金额",
+        "实付金额"
+      ],
+      "directionLabels": [
+        "交易方向",
+        "收支"
+      ],
+      "timeLabels": [
+        "交易时间",
+        "完成时间"
+      ],
+      "referenceLabels": [
+        "交易单号"
+      ],
+      "merchantLabels": [
+        "商户",
+        "交易对方"
+      ]
+    },
+    {
+      "id": "movie_order",
+      "scenario": "payment",
+      "channels": [
+        "page",
+        "text"
+      ],
+      "titles": [
+        "电影订单详情"
+      ],
+      "success": [
+        "已支付",
+        "支付成功",
+        "购票成功"
+      ],
+      "statusLabels": [
+        "交易状态",
+        "状态"
+      ],
+      "amountLabels": [
+        "实付金额"
+      ],
+      "directionLabels": [
+        "交易方向",
+        "收支"
+      ],
+      "timeLabels": [
+        "付款时间",
+        "支付时间"
+      ],
+      "referenceLabels": [
+        "交易单号"
+      ],
+      "merchantLabels": [
+        "商户",
+        "交易对方"
+      ]
+    },
+    {
+      "id": "voucher_order",
+      "scenario": "payment",
+      "channels": [
+        "page",
+        "text"
+      ],
+      "titles": [
+        "团购订单详情",
+        "代金券订单详情"
+      ],
+      "success": [
+        "已支付",
+        "支付成功"
+      ],
+      "statusLabels": [
+        "交易状态",
+        "状态"
+      ],
+      "amountLabels": [
+        "实付金额"
+      ],
+      "directionLabels": [
+        "交易方向",
+        "收支"
+      ],
+      "timeLabels": [
+        "付款时间",
+        "支付时间"
+      ],
+      "referenceLabels": [
+        "交易单号"
+      ],
+      "merchantLabels": [
+        "商户",
+        "交易对方"
+      ],
+      "requiresTime": true
+    }
+  ]
+}

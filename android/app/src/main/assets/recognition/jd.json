@@ -1,0 +1,126 @@
+{
+  "schemaVersion": 1,
+  "source": "jd",
+  "version": 2,
+  "layouts": [
+    {
+      "id": "payment",
+      "scenario": "payment",
+      "channels": [
+        "page",
+        "text"
+      ],
+      "titles": [
+        "京东支付详情",
+        "京东钱包账单"
+      ],
+      "success": [
+        "支付成功",
+        "已支付"
+      ],
+      "statusLabels": [
+        "交易状态",
+        "状态"
+      ],
+      "amountLabels": [
+        "支付金额",
+        "实付金额"
+      ],
+      "directionLabels": [
+        "交易方向",
+        "收支"
+      ],
+      "timeLabels": [
+        "交易时间",
+        "完成时间"
+      ],
+      "referenceLabels": [
+        "交易单号"
+      ],
+      "merchantLabels": [
+        "商户",
+        "交易对方"
+      ]
+    },
+    {
+      "id": "refund",
+      "scenario": "refund",
+      "channels": [
+        "page",
+        "text"
+      ],
+      "titles": [
+        "京东钱包退款详情",
+        "京东钱包部分退款详情"
+      ],
+      "success": [
+        "退款成功",
+        "退款已到账",
+        "部分退款已到账"
+      ],
+      "statusLabels": [
+        "交易状态",
+        "状态"
+      ],
+      "amountLabels": [
+        "退款金额",
+        "本次退款金额"
+      ],
+      "directionLabels": [
+        "交易方向",
+        "收支"
+      ],
+      "timeLabels": [
+        "交易时间",
+        "完成时间"
+      ],
+      "referenceLabels": [
+        "退款单号"
+      ],
+      "merchantLabels": [
+        "商户",
+        "交易对方"
+      ]
+    },
+    {
+      "id": "wallet_receipt",
+      "scenario": "receipt",
+      "channels": [
+        "page",
+        "text"
+      ],
+      "titles": [
+        "京东钱包收入账单",
+        "京东钱包账单"
+      ],
+      "success": [
+        "收款成功",
+        "已入账",
+        "入账成功"
+      ],
+      "statusLabels": [
+        "交易状态",
+        "状态"
+      ],
+      "amountLabels": [
+        "收款金额",
+        "入账金额"
+      ],
+      "directionLabels": [
+        "交易方向",
+        "收支"
+      ],
+      "timeLabels": [
+        "交易时间",
+        "完成时间"
+      ],
+      "referenceLabels": [
+        "交易单号"
+      ],
+      "merchantLabels": [
+        "商户",
+        "交易对方"
+      ]
+    }
+  ]
+}

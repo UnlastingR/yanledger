@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "source": "taobao",
+  "version": 1,
+  "layouts": [
+    {
+      "id": "payment",
+      "scenario": "payment",
+      "channels": [
+        "text"
+      ],
+      "titles": [
+        "订单支付详情",
+        "支付成功"
+      ],
+      "success": [
+        "支付成功",
+        "已支付"
+      ],
+      "statusLabels": [
+        "交易状态",
+        "状态"
+      ],
+      "amountLabels": [
+        "支付金额",
+        "实付金额"
+      ],
+      "directionLabels": [
+        "交易方向",
+        "收支"
+      ],
+      "timeLabels": [
+        "交易时间",
+        "完成时间"
+      ],
+      "referenceLabels": [
+        "交易单号"
+      ],
+      "merchantLabels": [
+        "商户",
+        "交易对方"
+      ]
+    }
+  ]
+}
