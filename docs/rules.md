@@ -7,6 +7,7 @@
 | `id`、`scenario`、`channels` | 样式编号、付款/退款等已实现语义、允许使用的入口 |
 | `titles`、`success`、`statusLabels` | 整行标题门控、已完成状态和状态字段 |
 | `amountLabels`、`directionLabels`、`timeLabels` | 交易金额、方向、时间的字段名 |
+| `requiresTime` | 可选。为 `true` 时，缺少可校验的交易时间便不生成草稿。0.1.1 起支持，旧规则可省略。 |
 | `referenceLabels`、`merchantLabels` | 可选的可靠交易编号与商户字段 |
 | `banks` | 短信规则的银行名称与发送方文字提示。分享的短信没有系统验证的发送方身份 |
 
@@ -16,7 +17,7 @@
 
 1. 用 README 的模拟文字得到微信 v1 草稿。记录结果后丢弃草稿。
 2. 另存 [微信内置包](../android/app/src/main/assets/recognition/wechat.json)。将 `version` 改为 2，并把第一项 `payment` 的 `titles` 改为仅含 `"模拟新版付款凭证"`。
-3. 在「设置 → 识别规则」导入这份 JSON。将模拟文字的独立标题行改为「模拟新版付款凭证」，保留状态行，并换一个虚构交易单号。识别后应显示 v2。
+3. 在「设置 → 规则管理」导入这份 JSON。将模拟文字的独立标题行改为「模拟新版付款凭证」，保留状态行，并换一个虚构交易单号。识别后应显示 v2。
 4. 将该规则包的 `schemaVersion` 改为 2 再导入，应用应提示不兼容且继续使用 v2。
 5. 选择微信的「切回 v1」。新版标题失去匹配，原始标题换一个新的虚构单号后可重新匹配。
 

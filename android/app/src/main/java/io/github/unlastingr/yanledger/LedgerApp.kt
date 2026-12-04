@@ -4,7 +4,6 @@ import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,6 +12,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -26,6 +28,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +39,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -55,7 +59,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.math.BigInteger
@@ -80,6 +87,10 @@ private enum class Tab(val title: String, val icon: ImageVector) {
     SETTINGS("设置", Icons.Default.Settings),
 }
 
+private enum class SettingsSection(val title: String) {
+    INPUTS("识别入口"), RULES("规则管理"),
+}
+
 internal data class EditTarget(val row: LedgerRow? = null, val draft: DraftRow? = null)
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -91,6 +102,8 @@ internal fun LedgerApp(app: InkApplication, shares: MutableStateFlow<SharedText?
     val snack = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableStateOf(Tab.LEDGER) }
+    var settingsSection by rememberSaveable { mutableStateOf(SettingsSection.INPUTS) }
+    val ledgerPosition = rememberLazyListState()
     var editor by remember { mutableStateOf<EditTarget?>(null) }
     var addAccount by remember { mutableStateOf(false) }
 
@@ -114,48 +127,56 @@ internal fun LedgerApp(app: InkApplication, shares: MutableStateFlow<SharedText?
         surface = paper, onSurface = ink, surfaceVariant = Color(0xFFF2EBE0), onSurfaceVariant = Color(0xFF514C43),
         secondaryContainer = Color(0xFFDAEBDF), onSecondaryContainer = Color(0xFF16392F),
     )) {
-        Scaffold(
-            topBar = { TopAppBar(title = {
-                Column {
-                    Text(if (tab == Tab.LEDGER) "砚账" else tab.title, fontWeight = FontWeight.SemiBold)
-                    if (tab == Tab.LEDGER) Text("本机账本", style = MaterialTheme.typography.labelMedium)
-                }
-            }) },
-            bottomBar = {
-                NavigationBar {
-                    Tab.entries.forEach { item ->
-                        NavigationBarItem(selected = tab == item, onClick = { tab = item },
-                            icon = { Icon(item.icon, contentDescription = null) }, label = { Text(item.title) })
-                    }
-                }
-            },
-            snackbarHost = { SnackbarHost(snack) },
-            floatingActionButton = {
-                if (tab == Tab.LEDGER) ExtendedFloatingActionButton(
-                    onClick = { editor = EditTarget() }, icon = { Icon(Icons.Default.Add, null) },
-                    text = { Text("记一笔") })
-            },
-        ) { padding ->
-            val body = Modifier.fillMaxSize().padding(padding)
-            when (tab) {
-                Tab.LEDGER -> Dashboard(snapshot, body) { editor = EditTarget(row = it) }
-                Tab.DRAFTS -> Drafts(snapshot, body, importText = { text ->
-                    scope.launch { safely { importText(text) }?.let { snack.showSnackbar(it) } }
-                }, edit = { editor = EditTarget(draft = it) })
-                Tab.ACCOUNTS -> Accounts(snapshot, body) { addAccount = true }
-                Tab.SETTINGS -> RecognitionSettings(app, permission, body, snack)
-            }
-        }
-        editor?.let { target ->
-            EntryDialog(target, snapshot.accounts, dismiss = { editor = null }, save = { entry ->
+        val target = editor
+        if (target != null) {
+            EntryEditor(target, snapshot.accounts, dismiss = { editor = null }, save = { entry ->
                 app.repository.saveEntry(target.row, entry, target.draft)
                 editor = null
                 tab = Tab.LEDGER
+                if (target.row == null) ledgerPosition.requestScrollToItem(0)
             }, remove = {
                 target.row?.let { app.repository.deleteEntry(it) }
                 target.draft?.let { app.repository.discard(it) }
                 editor = null
             })
+        } else {
+            Scaffold(
+                topBar = { TopAppBar(title = {
+                    Column {
+                        Text(if (tab == Tab.LEDGER) "砚账" else tab.title, fontWeight = FontWeight.SemiBold)
+                        if (tab == Tab.LEDGER) Text("本机账本", style = MaterialTheme.typography.labelMedium)
+                    }
+                }) },
+                bottomBar = {
+                    NavigationBar {
+                        Tab.entries.forEach { item ->
+                            NavigationBarItem(selected = tab == item, onClick = { tab = item },
+                                icon = { Icon(item.icon, contentDescription = null) }, label = { Text(item.title) })
+                        }
+                    }
+                },
+                snackbarHost = { SnackbarHost(snack) },
+                floatingActionButton = {
+                    if (tab == Tab.LEDGER) ExtendedFloatingActionButton(
+                        onClick = { editor = EditTarget() }, icon = { Icon(Icons.Default.Add, null) },
+                        text = { Text("记一笔") })
+                },
+            ) { padding ->
+                val body = Modifier.fillMaxSize().padding(padding)
+                when (tab) {
+                    Tab.LEDGER -> Dashboard(snapshot, body, ledgerPosition) { editor = EditTarget(row = it) }
+                    Tab.DRAFTS -> Drafts(snapshot, body, importText = { text ->
+                        scope.launch { safely { importText(text) }?.let { snack.showSnackbar(it) } }
+                    }, edit = { editor = EditTarget(draft = it) }, rules = {
+                        settingsSection = SettingsSection.RULES
+                        tab = Tab.SETTINGS
+                    })
+                    Tab.ACCOUNTS -> Accounts(snapshot, body) { addAccount = true }
+                    Tab.SETTINGS -> RecognitionSettings(app, permission, body, snack, settingsSection) {
+                        settingsSection = it
+                    }
+                }
+            }
         }
         if (addAccount) AccountDialog(dismiss = { addAccount = false }, save = { name, currency ->
             app.repository.createAccount(name, currency)
@@ -165,52 +186,118 @@ internal fun LedgerApp(app: InkApplication, shares: MutableStateFlow<SharedText?
 }
 
 @Composable
-private fun Dashboard(snapshot: LedgerSnapshot, modifier: Modifier, edit: (LedgerRow) -> Unit) {
-    val month = YearMonth.now().toString()
-    val monthly = snapshot.entries.map { it.second }.filter { it.date.startsWith(month) }
-    val byDay = snapshot.entries.groupBy { it.second.date }
-    LazyColumn(modifier, contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 90.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun Dashboard(snapshot: LedgerSnapshot, modifier: Modifier, state: LazyListState, edit: (LedgerRow) -> Unit) {
+    val month = YearMonth.now()
+    val monthly = remember(snapshot.entries, month) {
+        snapshot.entries.map { it.second }.filter { it.date.startsWith(month.toString()) }.groupBy { it.currency }
+    }
+    val byDay = remember(snapshot.entries) { snapshot.entries.groupBy { it.second.date } }
+    LazyColumn(
+        modifier.testTag("ledger_list"), state = state,
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 96.dp),
+    ) {
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = ink, contentColor = paper),
-                shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("${month} · 本月收支", style = MaterialTheme.typography.labelLarge)
-                    (listOf("CNY") + monthly.map { it.currency }).distinct().forEach { code ->
+            Card(
+                colors = CardDefaults.cardColors(containerColor = ink, contentColor = paper),
+                shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("本月收支", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text("${month.year} 年 ${month.monthValue} 月", style = MaterialTheme.typography.labelMedium)
+                    }
+                    (listOf("CNY") + monthly.keys).distinct().forEach { code ->
                         val currency = Currency.valueOf(code)
-                        val entries = monthly.filter { it.currency == code }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("收入  ${currency.format(sum(entries, EntryType.INCOME))} $code")
-                            Text("支出  ${currency.format(sum(entries, EntryType.EXPENSE))} $code")
+                        val entries = monthly[code].orEmpty()
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            MonthlyAmount("收入", currency.format(sum(entries, EntryType.INCOME)), code,
+                                Color(0xFFC8E5CE), Modifier.weight(1f))
+                            MonthlyAmount("支出", currency.format(sum(entries, EntryType.EXPENSE)), code,
+                                Color(0xFFFFCFB9), Modifier.weight(1f))
                         }
                     }
                 }
             }
         }
-        if (byDay.isEmpty()) item { Text("还没有账单", Modifier.padding(vertical = 20.dp)) }
+        if (byDay.isEmpty()) item { Text("还没有账单", Modifier.padding(vertical = 24.dp)) }
         byDay.forEach { (date, entries) ->
             item(key = date) {
-                Text(date, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.labelLarge, color = seal)
-            }
-            items(entries, key = { it.first.id }) { (row, entry) ->
-                Card(Modifier.fillMaxWidth().clickable { edit(row) }) {
-                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            val kind = EntryType.fromWire(entry.type)
-                            Text(entry.note.ifBlank { kind.categories.firstOrNull { it.id == entry.category }?.label ?: kind.label },
-                                fontWeight = FontWeight.Medium)
-                            val from = snapshot.accounts[entry.accountId]?.name.orEmpty()
-                            val to = snapshot.accounts[entry.toAccountId]?.name
-                            val source = row.record.origin?.let(Source::fromKey)?.title
-                            Text(listOfNotNull(if (to == null) from else "$from → $to", source).joinToString(" · "),
-                                style = MaterialTheme.typography.bodySmall)
-                        }
-                        val prefix = when (entry.type) { "income" -> "+"; "expense" -> "−"; else -> "" }
-                        Text(prefix + Currency.valueOf(entry.currency).format(entry.amountMinor) + " " + entry.currency,
-                            fontWeight = FontWeight.SemiBold, color = if (entry.type == "income") pine else ink)
-                    }
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(date, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall,
+                        color = seal, fontWeight = FontWeight.SemiBold)
+                    Text("${entries.size} 笔", style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+            itemsIndexed(entries, key = { _, pair -> pair.first.id }) { index, (row, entry) ->
+                val top = if (index == 0) 14.dp else 0.dp
+                val bottom = if (index == entries.lastIndex) 14.dp else 0.dp
+                Surface(
+                    onClick = { edit(row) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
+                    color = paper,
+                ) {
+                    LedgerLine(snapshot.accounts, row, entry)
+                }
+                if (index != entries.lastIndex) HorizontalDivider(Modifier.padding(horizontal = 12.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun MonthlyAmount(label: String, amount: String, currency: String, color: Color, modifier: Modifier) {
+    Column(modifier) {
+        Text("$label · $currency", style = MaterialTheme.typography.labelMedium, color = color)
+        Text(amount, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun LedgerLine(accounts: Map<String, Account>, row: LedgerRow, entry: Entry) {
+    val kind = EntryType.fromWire(entry.type)
+    val category = kind.categories.firstOrNull { it.id == entry.category }?.label
+    val label = category ?: kind.label
+    val from = accounts[entry.accountId]?.name.orEmpty()
+    val to = accounts[entry.toAccountId]?.name
+    val source = row.record.origin?.let(Source::fromKey)?.title
+    val color = when (kind) {
+        EntryType.INCOME -> pine
+        EntryType.EXPENSE -> seal
+        EntryType.TRANSFER -> Color(0xFF4C5862)
+    }
+    val prefix = when (kind) {
+        EntryType.INCOME -> "+"
+        EntryType.EXPENSE -> "−"
+        EntryType.TRANSFER -> ""
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(color = color.copy(alpha = .10f), shape = RoundedCornerShape(9.dp)) {
+            Text(label.take(2), Modifier.padding(horizontal = 7.dp, vertical = 7.dp),
+                style = MaterialTheme.typography.labelMedium, color = color)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(entry.note.ifBlank { label }, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+            Text(
+                listOfNotNull(category.takeIf { entry.note.isNotBlank() },
+                    if (to == null) from else "$from → $to", source).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Text(prefix + Currency.valueOf(entry.currency).format(entry.amountMinor),
+                fontWeight = FontWeight.SemiBold, color = color)
+            Text(entry.currency, style = MaterialTheme.typography.labelSmall)
         }
     }
 }
@@ -221,34 +308,62 @@ private fun sum(entries: List<Entry>, type: EntryType): BigInteger =
     }
 
 @Composable
-private fun Drafts(snapshot: LedgerSnapshot, modifier: Modifier, importText: (String) -> Unit, edit: (DraftRow) -> Unit) {
+private fun Drafts(
+    snapshot: LedgerSnapshot,
+    modifier: Modifier,
+    importText: (String) -> Unit,
+    edit: (DraftRow) -> Unit,
+    rules: () -> Unit,
+) {
     var input by remember { mutableStateOf("") }
     LazyColumn(modifier, contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("${snapshot.drafts.size} 笔待确认", style = MaterialTheme.typography.titleMedium)
+                OutlinedButton(onClick = rules) { Text("规则设置") }
+            }
+        }
+        if (snapshot.drafts.isEmpty()) item { Text("暂无待确认草稿", Modifier.padding(vertical = 12.dp)) }
+        items(snapshot.drafts, key = { it.id }) { row ->
+            val candidate = row.candidate ?: return@items
+            val source = Source.fromKey(candidate.source)?.title.orEmpty()
+            val channel = Channel.entries.first { it.key == candidate.channel }.title
+            val scenario = Scenario.entries.first { it.name.lowercase() == candidate.scenario }.title
+            val amount = candidate.amountMinor?.let { Currency.CNY.format(it) + " CNY" } ?: "金额待填"
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("$source · $channel", style = MaterialTheme.typography.labelLarge, color = pine)
+                        Text("v${candidate.ruleVersion}", style = MaterialTheme.typography.labelMedium)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(candidate.merchant ?: scenario, Modifier.weight(1f).padding(end = 12.dp),
+                            style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(amount, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    }
+                    Text(listOfNotNull(scenario, candidate.occurredAt?.replace('T', ' '),
+                        candidate.cardTail?.let { "卡尾号 $it" }).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall)
+                    if (row.possibleDuplicate) {
+                        Surface(
+                            color = Color(0xFFFFEDDA),
+                            contentColor = Color(0xFF773F22),
+                            shape = MaterialTheme.shapes.small,
+                        ) {
+                            Text("疑似重复，请核对已有草稿和账单", Modifier.fillMaxWidth().padding(8.dp),
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                    } else if (candidate.incomplete) Text("有字段待核对", color = seal)
+                    Button(onClick = { edit(row) }, modifier = Modifier.align(Alignment.End)) { Text("核对草稿") }
+                }
+            }
+        }
         item {
             OutlinedTextField(input, { input = it.take(MAX_TEXT_CHARS) }, Modifier.fillMaxWidth().testTag("recognition_input"),
                 label = { Text("粘贴交易文字或银行短信") }, minLines = 2, maxLines = 5)
             Button(onClick = { importText(input); input = "" }, enabled = input.isNotBlank(),
                 modifier = Modifier.padding(top = 8.dp)) { Text("识别文字") }
-        }
-        if (snapshot.drafts.isEmpty()) item { Text("暂无待确认草稿") }
-        items(snapshot.drafts, key = { it.id }) { row ->
-            val candidate = row.candidate ?: return@items
-            val source = Source.fromKey(candidate.source)?.title.orEmpty()
-            val channel = Channel.entries.first { it.key == candidate.channel }.title
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text("$source · $channel · v${candidate.ruleVersion}", style = MaterialTheme.typography.labelLarge)
-                    val label = Scenario.entries.first { it.name.lowercase() == candidate.scenario }.title
-                    val amount = candidate.amountMinor?.let { Currency.CNY.format(it) + " CNY" } ?: "金额待填"
-                    Text("$label · $amount", style = MaterialTheme.typography.titleMedium)
-                    val detail = listOfNotNull(candidate.merchant, candidate.occurredAt?.replace('T', ' '),
-                        candidate.cardTail?.let { "卡尾号 $it" }).joinToString(" · ")
-                    if (detail.isNotBlank()) Text(detail)
-                    if (candidate.incomplete) Text("有字段待核对", color = seal)
-                    if (row.possibleDuplicate) Text("疑似重复，请对照已有草稿和账单", color = seal)
-                    TextButton(onClick = { edit(row) }) { Text("核对草稿") }
-                }
-            }
         }
     }
 }
@@ -272,7 +387,14 @@ private fun Accounts(snapshot: LedgerSnapshot, modifier: Modifier, add: () -> Un
 }
 
 @Composable
-private fun RecognitionSettings(app: InkApplication, access: Access, modifier: Modifier, snack: SnackbarHostState) {
+private fun RecognitionSettings(
+    app: InkApplication,
+    access: Access,
+    modifier: Modifier,
+    snack: SnackbarHostState,
+    section: SettingsSection,
+    setSection: (SettingsSection) -> Unit,
+) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val versions by app.rules.versions.collectAsStateWithLifecycle()
@@ -290,49 +412,62 @@ private fun RecognitionSettings(app: InkApplication, access: Access, modifier: M
     }
     LazyColumn(modifier.testTag("settings_list"), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            Text("页面识别", style = MaterialTheme.typography.titleLarge)
-            Text(if (access.page) "系统已授权，仅处理下方启用的来源"
-                else "默认关闭。选定来源后可在系统中开启，只读取公开页面字段。")
-            Text("受保护或未适配的页面，可以改用分享文字或手工记账。")
-            OutlinedButton(onClick = { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) {
-                Text("打开系统页面授权")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SettingsSection.entries.forEach { option ->
+                    FilterChip(
+                        selected = section == option,
+                        onClick = { setSection(option) },
+                        label = { Text(option.title) },
+                    )
+                }
             }
         }
-        items(Source.entries.filter { it.packageName != null && it != Source.TAOBAO }) { source ->
-            SourceToggle(source, Channel.PAGE, selected, app)
-        }
-        item {
-            HorizontalDivider()
-            Text("交易通知", style = MaterialTheme.typography.titleLarge)
-            Text(if (access.notification) "系统已授权，且只识别下方启用的交易通知"
-                else "默认关闭。启用后只在本机提取允许来源的交易字段。")
-            OutlinedButton(onClick = { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }) {
-                Text("打开系统通知授权")
+        if (section == SettingsSection.INPUTS) {
+            item {
+                Text("页面识别", style = MaterialTheme.typography.titleLarge)
+                Text(if (access.page) "系统已授权，仅处理下方启用的来源"
+                    else "默认关闭。选定来源后可在系统中开启，只读取公开页面字段。")
+                Text("受保护或未适配的页面，可以改用分享文字或手工记账。")
+                OutlinedButton(onClick = { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) {
+                    Text("打开系统页面授权")
+                }
             }
-        }
-        items(listOf(Source.WECHAT, Source.ALIPAY)) { source ->
-            SourceToggle(source, Channel.NOTIFICATION, selected, app)
-        }
-        item {
-            HorizontalDivider()
-            Text("识别规则", Modifier.testTag("rules"), style = MaterialTheme.typography.titleLarge)
-            Text("导入更高版本的规则会立即生效。可以回到上一版或恢复内置。")
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedButton(onClick = { picker.launch(arrayOf("application/json", "text/plain")) }) { Text("导入文件") }
-                OutlinedButton(onClick = { ruleText = "" }) { Text("粘贴规则") }
+            items(Source.entries.filter { it.packageName != null && it != Source.TAOBAO }) { source ->
+                SourceToggle(source, Channel.PAGE, selected, app)
             }
-        }
-        items(Source.entries, key = { it.key }) { source ->
-            val history = versions.getValue(source)
-            Column {
-                Text("${source.title} · v${history.current.version}", fontWeight = FontWeight.Medium)
-                Row {
-                    history.previous?.let { previous ->
-                        TextButton(onClick = { change { app.rules.rollback(source); "已回退到 v${previous.version}" } }) {
-                            Text("切回 v${previous.version}")
+            item {
+                HorizontalDivider()
+                Text("交易通知", style = MaterialTheme.typography.titleLarge)
+                Text(if (access.notification) "系统已授权，且只识别下方启用的交易通知"
+                    else "默认关闭。启用后只在本机提取允许来源的交易字段。")
+                OutlinedButton(onClick = { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }) {
+                    Text("打开系统通知授权")
+                }
+            }
+            items(listOf(Source.WECHAT, Source.ALIPAY)) { source ->
+                SourceToggle(source, Channel.NOTIFICATION, selected, app)
+            }
+        } else {
+            item {
+                Text("识别规则", Modifier.testTag("rules"), style = MaterialTheme.typography.titleLarge)
+                Text("导入更高版本的规则会立即生效。可以回到上一版或恢复内置。")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(onClick = { picker.launch(arrayOf("application/json", "text/plain")) }) { Text("导入文件") }
+                    OutlinedButton(onClick = { ruleText = "" }) { Text("粘贴规则") }
+                }
+            }
+            items(Source.entries, key = { it.key }) { source ->
+                val history = versions.getValue(source)
+                Column {
+                    Text("${source.title} · v${history.current.version}", fontWeight = FontWeight.Medium)
+                    Row {
+                        history.previous?.let { previous ->
+                            TextButton(onClick = { change { app.rules.rollback(source); "已回退到 v${previous.version}" } }) {
+                                Text("切回 v${previous.version}")
+                            }
                         }
+                        TextButton(onClick = { change { app.rules.reset(source); "已恢复内置规则" } }) { Text("恢复内置") }
                     }
-                    TextButton(onClick = { change { app.rules.reset(source); "已恢复内置规则" } }) { Text("恢复内置") }
                 }
             }
         }

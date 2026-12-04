@@ -70,4 +70,6 @@ adb -e shell am force-stop "$app"
 run_test 'LedgerSmoke#entriesPersistAfterForceStop'
 adb -e shell am force-stop "$app"
 run_test 'LedgerSmoke#rulesUpdateAndRollbackWithoutRestart'
+adb -e shell am force-stop "$app"
+run_test 'LedgerSmoke#settledOrderDetailsThroughAndroidShare'
 run_test 'DraftStoreTest#confirmationAtomicAndSameAmountNotDropped'

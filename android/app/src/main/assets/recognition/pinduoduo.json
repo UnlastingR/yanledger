@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "source": "pinduoduo",
-  "version": 1,
+  "version": 2,
   "layouts": [
     {
       "id": "payment",
@@ -41,6 +41,48 @@
         "商户",
         "交易对方"
       ]
+    },
+    {
+      "id": "order_bill",
+      "scenario": "payment",
+      "channels": [
+        "page",
+        "text"
+      ],
+      "titles": [
+        "账单详情",
+        "先用后付账单详情"
+      ],
+      "success": [
+        "已支付",
+        "支付成功",
+        "已扣款",
+        "扣款成功"
+      ],
+      "statusLabels": [
+        "交易状态",
+        "状态"
+      ],
+      "amountLabels": [
+        "实付金额",
+        "实际扣款"
+      ],
+      "directionLabels": [
+        "交易方向",
+        "收支"
+      ],
+      "timeLabels": [
+        "支付时间",
+        "扣款时间"
+      ],
+      "referenceLabels": [
+        "交易单号"
+      ],
+      "merchantLabels": [
+        "商户",
+        "交易对方"
+      ],
+      "requiresTime": true
     }
   ]
 }

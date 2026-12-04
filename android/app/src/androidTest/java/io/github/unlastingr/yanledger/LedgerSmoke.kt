@@ -2,6 +2,7 @@ package io.github.unlastingr.yanledger
 
 import android.content.Intent
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import java.time.LocalDate
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -37,27 +39,57 @@ class LedgerSmoke {
 
     @Test fun offlineCreateAndConfirm() {
         findText("记一笔").performClick()
-        compose.onNodeWithTag("entry_amount").performTextInput("12.50")
-        findText("分类 · 请选择").performScrollTo().performClick()
-        findText("餐饮").performClick()
+        enterAmount("12.50")
+        selectCategory("food")
+        evidenced("02-quick-entry")
+        compose.onNodeWithTag("entry_date").performScrollTo()
+            .performTextReplacement(LocalDate.now().minusDays(1).toString())
         compose.onNodeWithTag("entry_note").performScrollTo().performTextInput("手记验收")
-        findText("保存账单").performClick()
+        compose.onNodeWithTag("entry_save").performClick()
         await("手记验收")
-        evidenced("ledger-before-share")
+
+        findText("记一笔").performClick()
+        compose.onNodeWithTag("entry_type_income").performClick()
+        enterAmount("56")
+        selectCategory("salary")
+        compose.onNodeWithTag("entry_save").performClick()
+        await("+56.00")
+
+        findText("记一笔").performClick()
+        compose.onNodeWithTag("entry_type_transfer").performClick()
+        enterAmount("8")
+        findText("收起键盘").performClick()
+        findText("转入账户 · 请选择").performScrollTo().performClick()
+        findText("银行卡").performClick()
+        compose.onNodeWithTag("entry_save").performClick()
+        await("现金 → 银行卡")
 
         share(wechat("支付成功", "WX-SMOKE-20261204"))
         await("核对草稿")
-        evidenced("recognition-draft")
         findText("核对草稿").performClick()
         await("餐饮", substring = true)
-        evidenced("recognition-confirm")
-        findText("确认入账").performClick()
+        compose.onNodeWithTag("entry_amount").performClick()
+        findText("清空").performClick()
+        enterAmount("18.30")
+        compose.onNodeWithTag("entry_save").performClick()
         await("模拟茶室")
-        evidenced("ledger-after-confirm")
+        await("−18.30")
+        evidenced("01-ledger")
+
+        share(wechat("支付成功", null))
+        await("疑似重复，请核对已有草稿和账单")
+        findText("核对草稿").performClick()
+        await("疑似重复，请核对同类交易")
+        evidenced("03-recognition-review")
+        findText("丢弃").performClick()
+        findText("确认丢弃").performClick()
+        await("暂无待确认草稿")
     }
 
     @Test fun entriesPersistAfterForceStop() {
+        scrollLedgerTo("手记验收")
         await("手记验收")
+        scrollLedgerTo("模拟茶室")
         await("模拟茶室")
         findText("模拟茶室").assertIsDisplayed()
         evidenced("ledger-after-restart")
@@ -65,12 +97,63 @@ class LedgerSmoke {
         compose.onNodeWithTag("entry_note").performScrollTo().performTextReplacement("模拟茶室·已编辑")
         findText("保存账单").performClick()
         await("模拟茶室·已编辑")
+        scrollLedgerTo("手记验收")
         findText("手记验收").performClick()
         findText("删除").performClick()
         findText("确认删除").performClick()
         compose.waitUntil(8_000) {
             compose.onAllNodesWithText("手记验收", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
         }
+    }
+
+    @Test fun settledOrderDetailsThroughAndroidShare() {
+        checkSettledOrder(
+            """
+            拼多多
+            先用后付账单详情
+            交易状态：已扣款
+            订单金额：¥32.00
+            优惠金额：¥7.50
+            实际扣款：¥24.50
+            交易方向：扣款
+            扣款时间：2026-12-04 08:30:12
+            交易单号：PDD-SMOKE-ORDER-01
+            """.trimIndent(),
+            "24.50 CNY", "付款",
+        )
+        checkSettledOrder(
+            """
+            京东
+            京东钱包部分退款详情
+            状态：部分退款已到账
+            原支付金额：¥100.00
+            本次退款金额：¥15.20
+            交易方向：退款入账
+            交易时间：2026-12-04 08:22
+            退款单号：JD-SMOKE-REFUND-01
+            """.trimIndent(),
+            "15.20 CNY", "退款",
+        )
+        val voucher = """
+            美团
+            代金券订单详情
+            状态：已支付
+            实付金额：¥11.00
+            交易方向：支出
+        """.trimIndent()
+        share(voucher)
+        await("没有识别到可用交易", substring = true)
+        checkSettledOrder(voucher + "\n付款时间：2026-12-04 15:00", "11.00 CNY", "付款")
+    }
+
+    private fun checkSettledOrder(text: String, amount: String, scenario: String) {
+        share(text)
+        await(amount)
+        await(scenario, substring = true)
+        findText("核对草稿").performClick()
+        findText("丢弃").performClick()
+        findText("确认丢弃").performClick()
+        await("暂无待确认草稿")
     }
 
     @Test fun rulesUpdateAndRollbackWithoutRestart() {
@@ -105,7 +188,7 @@ class LedgerSmoke {
     }
 
     private fun openRuleSettings() {
-        findText("设置").performClick()
+        findText("规则设置").performClick()
         compose.onNodeWithTag("settings_list", useUnmergedTree = true).performScrollToNode(hasText("粘贴规则"))
     }
 
@@ -127,6 +210,20 @@ class LedgerSmoke {
         }
     }
 
+    private fun enterAmount(value: String) {
+        val amountTag = "amount_key_"
+        value.forEach { key -> compose.onNodeWithTag(amountTag + key).performClick() }
+        compose.onNodeWithTag("entry_amount_value", useUnmergedTree = true).assertTextEquals(value)
+    }
+
+    private fun selectCategory(category: String) {
+        compose.onNodeWithTag("entry_category_" + category).performScrollTo().performClick()
+    }
+
+    private fun scrollLedgerTo(text: String) {
+        compose.onNodeWithTag("ledger_list", useUnmergedTree = true).performScrollToNode(hasText(text))
+    }
+
     private fun findText(value: String) = compose.onNodeWithText(value, useUnmergedTree = true)
 
     private fun await(text: String, substring: Boolean = false) {
@@ -145,14 +242,14 @@ class LedgerSmoke {
         }
     }
 
-    private fun wechat(title: String, reference: String) = """
+    private fun wechat(title: String, reference: String?) = """
         微信支付
         $title
         状态：支付成功
         支付金额：￥18.20
         交易方向：支出
-        交易时间：2026-12-04 09:30:12
-        交易单号：$reference
+        交易时间：${LocalDate.now()} 09:30:12
+        ${reference?.let { "交易单号：$it" }.orEmpty()}
         商户：模拟茶室
     """.trimIndent()
 }

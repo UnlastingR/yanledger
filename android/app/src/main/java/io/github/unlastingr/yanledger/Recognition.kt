@@ -100,7 +100,7 @@ internal class DeclarativeAdapter(private val source: Source) : SourceAdapter {
         if (directions.any { it !in scenario.directions }) return null
         val amount = amounts.singleOrNull()?.let(::parseMoney)
         val time = times.singleOrNull()?.let(::parseTime)
-        if (amount == null && time == null) return null
+        if (time == null && (layout.requiresTime || amount == null)) return null
         val merchant = fields.valuesFor(layout.merchantLabels).singleOrNull()?.takeIf { it.length in 1..48 }
         val reference = references.singleOrNull()?.takeIf(referencePattern::matches)
         return Candidate(

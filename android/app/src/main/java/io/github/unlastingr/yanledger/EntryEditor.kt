@@ -1,38 +1,62 @@
 package io.github.unlastingr.yanledger
 
+import android.app.DatePickerDialog
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-internal fun EntryDialog(
+internal fun EntryEditor(
     target: EditTarget,
     accounts: Map<String, Account>,
     dismiss: () -> Unit,
@@ -59,90 +83,234 @@ internal fun EntryDialog(
             ?: LocalDate.now().toString().takeIf { candidate == null }.orEmpty())
     }
     var note by remember(target) { mutableStateOf(entry?.note ?: candidate?.merchant.orEmpty()) }
+    var keypadVisible by remember(target) { mutableStateOf(entry == null && candidate == null) }
     var error by remember(target) { mutableStateOf<String?>(null) }
     var working by remember(target) { mutableStateOf(false) }
     var removePrompt by remember(target) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val focus = LocalFocusManager.current
     val currency = Currency.valueOf(choices[account]?.currency ?: "CNY")
+
     fun perform(action: suspend () -> Unit) {
         working = true
         scope.launch {
-            try { action() }
-            catch (e: CancellationException) { throw e }
-            catch (e: IllegalArgumentException) { error = e.message }
-            catch (_: Exception) { error = "本机保存失败，请重试" }
-            finally { working = false }
+            try {
+                action()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IllegalArgumentException) {
+                error = e.message
+            } catch (_: Exception) {
+                error = "本机保存失败，请重试"
+            } finally {
+                working = false
+            }
         }
     }
-    AlertDialog(
-        onDismissRequest = { if (!working) dismiss() },
-        title = { Text(if (candidate != null) "核对交易草稿" else if (entry == null) "记一笔" else "编辑账单") },
-        text = {
-            Column(Modifier.heightIn(max = 450.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (candidate != null) {
-                    Text("${Source.fromKey(candidate.source)?.title} · 规则 v${candidate.ruleVersion}")
-                    if (target.draft?.possibleDuplicate == true) Text("疑似重复，确认前请核对", color = MaterialTheme.colorScheme.error)
+
+    BackHandler(enabled = !removePrompt) {
+        if (!working) {
+            if (keypadVisible) keypadVisible = false else dismiss()
+        }
+    }
+    Scaffold(
+        modifier = Modifier.fillMaxSize().imePadding(),
+        topBar = {
+            TopAppBar(
+                title = { Text(if (candidate != null) "核对草稿" else if (entry == null) "记一笔" else "编辑账单") },
+                navigationIcon = {
+                    IconButton(onClick = dismiss, enabled = !working) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                    }
+                },
+                actions = {
+                    if (entry != null || candidate != null) {
+                        TextButton(enabled = !working, onClick = { removePrompt = true }) {
+                            Text(if (candidate == null) "删除" else "丢弃")
+                        }
+                    }
+                },
+            )
+        },
+        bottomBar = {
+            Surface(shadowElevation = 3.dp) {
+                Column(Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    if (keypadVisible) {
+                        AmountKeypad(currency, amount, { amount = updateAmount(amount, it, currency) }) {
+                            keypadVisible = false
+                        }
+                    }
+                    error?.let { Text(it, Modifier.padding(bottom = 6.dp), color = MaterialTheme.colorScheme.error) }
+                    Button(
+                        enabled = !working,
+                        modifier = Modifier.fillMaxWidth().testTag("entry_save"),
+                        onClick = {
+                            perform {
+                                val kind = requireNotNull(type) { "请选择收支方向" }
+                                val minor = requireNotNull(currency.parseMinor(amount.removeSuffix("."))) { "金额格式不符合该币种" }
+                                save(Entry(kind.wire, minor, currency.name, account, to, category, date, note.trim()))
+                            }
+                        },
+                    ) { Text(if (candidate != null) "确认入账" else "保存账单") }
                 }
-                Choice("类型", type?.label ?: "选择收支方向", EntryType.entries.map { it to it.label }) {
-                    type = it
-                    category = ""
-                    to = ""
-                }
-                OutlinedTextField(amount, { amount = it.take(24) }, Modifier.testTag("entry_amount"),
-                    label = { Text("金额 ${currency.name}") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                Choice(if (type == EntryType.TRANSFER) "转出账户" else "账户", choices[account]?.name.orEmpty(),
-                    choices.map { (id, value) -> id to "${value.name} · ${value.currency}" }) {
-                    if (choices[account]?.currency != choices[it]?.currency) amount = ""
-                    account = it
-                    to = ""
-                }
-                if (type == EntryType.TRANSFER) {
-                    Choice("转入账户", choices[to]?.name ?: "请选择",
-                        choices.filter { (id, value) -> id != account && value.currency == currency.name }
-                            .map { (id, value) -> id to value.name }) { to = it }
-                } else if (type != null) {
-                    val categories = type!!.categories
-                    Choice("分类", categories.firstOrNull { it.id == category }?.label ?: "请选择",
-                        categories.map { it.id to it.label }) { category = it }
-                    if (suggested?.id == category) Text("按商户名称建议分类，可修改", style = MaterialTheme.typography.bodySmall)
-                }
-                OutlinedTextField(date, { date = it.take(10) }, label = { Text("日期 YYYY-MM-DD") }, singleLine = true)
-                OutlinedTextField(note, { note = it.take(480) }, Modifier.testTag("entry_note"), label = { Text("备注") }, maxLines = 3)
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
-        dismissButton = {
-            Row {
-                if (target.row != null || target.draft != null) {
-                    TextButton(enabled = !working, onClick = { removePrompt = true }) {
-                        Text(if (target.draft == null) "删除" else "丢弃")
+    ) { padding ->
+        Column(
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (candidate != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    val source = Source.fromKey(candidate.source)?.title.orEmpty()
+                    val channel = Channel.entries.first { it.key == candidate.channel }.title
+                    Text("$source · $channel · v${candidate.ruleVersion}", style = MaterialTheme.typography.labelLarge)
+                    candidate.occurredAt?.let { Text(it.replace('T', ' '), style = MaterialTheme.typography.bodySmall) }
+                    if (target.draft?.possibleDuplicate == true) {
+                        Text("疑似重复，请核对同类交易", color = MaterialTheme.colorScheme.error)
+                    } else if (candidate.incomplete) {
+                        Text("请补齐未识别的字段", color = MaterialTheme.colorScheme.error)
                     }
                 }
-                TextButton(enabled = !working, onClick = dismiss) { Text("取消") }
             }
-        },
-        confirmButton = {
-            Button(enabled = !working, onClick = { perform {
-                val kind = requireNotNull(type) { "请选择收支方向" }
-                val minor = requireNotNull(currency.parseMinor(amount)) { "金额格式不符合该币种" }
-                save(Entry(kind.wire, minor, currency.name, account, to, category, date, note.trim()))
-            } }) { Text(if (target.draft != null) "确认入账" else "保存账单") }
-        },
-    )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                EntryType.entries.forEach { choice ->
+                    FilterChip(
+                        selected = type == choice,
+                        onClick = {
+                            if (type != choice) {
+                                type = choice
+                                category = suggested?.id?.takeIf { id -> choice.categories.any { it.id == id } }.orEmpty()
+                                to = ""
+                            }
+                        },
+                        modifier = Modifier.weight(1f).testTag("entry_type_${choice.wire}"),
+                        label = { Text(choice.label) },
+                    )
+                }
+            }
+            Surface(
+                onClick = {
+                    focus.clearFocus()
+                    keypadVisible = true
+                },
+                modifier = Modifier.fillMaxWidth().testTag("entry_amount"),
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceVariant,
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("金额 · ${currency.name}", style = MaterialTheme.typography.labelLarge)
+                    Text(amount.ifBlank { "0" }, Modifier.testTag("entry_amount_value"),
+                        style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            val categories = type?.categories.orEmpty()
+            if (categories.isNotEmpty()) {
+                Column {
+                    Text("分类", style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        categories.forEach { item ->
+                            FilterChip(selected = category == item.id, onClick = { category = item.id },
+                                modifier = Modifier.testTag("entry_category_${item.id}"),
+                                label = { Text(item.label) })
+                        }
+                    }
+                    if (suggested?.id == category) Text("按商户名称建议", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            HorizontalDivider()
+            Choice(if (type == EntryType.TRANSFER) "转出账户" else "账户", choices[account]?.name.orEmpty(),
+                choices.map { (id, value) -> id to "${value.name} · ${value.currency}" }) {
+                if (choices[account]?.currency != choices[it]?.currency) amount = ""
+                if (account != it) to = ""
+                account = it
+            }
+            if (type == EntryType.TRANSFER) {
+                Choice("转入账户", choices[to]?.name ?: "请选择",
+                    choices.filter { (id, value) -> id != account && value.currency == currency.name }
+                        .map { (id, value) -> id to value.name }) { to = it }
+            }
+            OutlinedTextField(
+                date, { date = it.take(10) },
+                Modifier.fillMaxWidth().testTag("entry_date").onFocusChanged { if (it.isFocused) keypadVisible = false },
+                label = { Text("日期 YYYY-MM-DD") },
+                singleLine = true,
+                trailingIcon = {
+                    TextButton(onClick = {
+                        focus.clearFocus()
+                        val initial = runCatching { LocalDate.parse(date) }.getOrDefault(LocalDate.now())
+                        DatePickerDialog(context, { _, year, month, day ->
+                            date = LocalDate.of(year, month + 1, day).toString()
+                        }, initial.year, initial.monthValue - 1, initial.dayOfMonth).show()
+                    }) { Text("日历") }
+                },
+            )
+            OutlinedTextField(
+                note, { note = it.take(480) },
+                Modifier.fillMaxWidth().testTag("entry_note").onFocusChanged { if (it.isFocused) keypadVisible = false },
+                label = { Text("备注") }, maxLines = 3,
+            )
+        }
+    }
     if (removePrompt) {
         val draft = target.draft != null
-        AlertDialog(onDismissRequest = { removePrompt = false },
+        AlertDialog(
+            onDismissRequest = { removePrompt = false },
             title = { Text(if (draft) "丢弃草稿？" else "删除这笔账单？") },
             text = { Text(if (draft) "该草稿将从待确认列表移除。" else "账户余额会随账单更新。") },
-            confirmButton = { Button(onClick = {
-                removePrompt = false
-                perform(remove)
-            }) { Text(if (draft) "确认丢弃" else "确认删除") } },
+            confirmButton = {
+                Button(onClick = {
+                    removePrompt = false
+                    perform(remove)
+                }) { Text(if (draft) "确认丢弃" else "确认删除") }
+            },
             dismissButton = { TextButton(onClick = { removePrompt = false }) { Text("取消") } },
         )
     }
+}
+
+@Composable
+private fun AmountKeypad(currency: Currency, amount: String, key: (String) -> Unit, collapse: () -> Unit) {
+    Column(Modifier.testTag("amount_keypad")) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(enabled = amount.isNotEmpty(), onClick = { key("clear") }) { Text("清空") }
+            TextButton(onClick = collapse) { Text("收起键盘") }
+        }
+        val rows = listOf(listOf("1", "2", "3"), listOf("4", "5", "6"),
+            listOf("7", "8", "9"), listOf(".", "0", "backspace"))
+        rows.forEach { line ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                line.forEach { value ->
+                    val label = if (value == "backspace") "退格" else value
+                    TextButton(
+                        enabled = value != "." || currency.digits != 0,
+                        onClick = { key(value) },
+                        modifier = Modifier.weight(1f).height(48.dp).testTag("amount_key_$value")
+                            .semantics { contentDescription = label },
+                    ) {
+                        Text(if (value == "backspace") "⌫" else value, style = MaterialTheme.typography.titleLarge)
+                    }
+                }
+            }
+        }
+    }
+}
+
+internal fun updateAmount(amount: String, key: String, currency: Currency): String = when {
+    key == "clear" -> ""
+    key == "backspace" -> amount.dropLast(1)
+    key == "." && currency.digits > 0 && '.' !in amount -> amount.ifEmpty { "0" } + "."
+    key.length == 1 && key[0] in '0'..'9' -> {
+        val digitLimit = if ('.' in amount) currency.digits else MAX_AMOUNT.toString().length - currency.digits
+        if (amount == "0") key else if (amount.substringAfterLast('.').length < digitLimit) amount + key else amount
+    }
+    else -> amount
 }
 
 @Composable

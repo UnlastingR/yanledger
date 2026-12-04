@@ -57,6 +57,7 @@ internal data class LayoutRule(
     val timeLabels: List<String>,
     val referenceLabels: List<String>,
     val merchantLabels: List<String>,
+    val requiresTime: Boolean = false,
 )
 
 @Serializable

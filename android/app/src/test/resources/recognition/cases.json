@@ -1396,5 +1396,224 @@
       "交易单号：JDFIX-RECEIPT-01",
       "商户：模拟账户"
     ]
+  },
+  {
+    "name": "拼多多先用后付已扣款按实扣金额",
+    "channel": "text",
+    "source": "pinduoduo",
+    "lines": [
+      "拼多多",
+      "先用后付账单详情",
+      "交易状态：已扣款",
+      "订单金额：¥32.00",
+      "优惠金额：¥7.50",
+      "实际扣款：¥24.50",
+      "交易方向：扣款",
+      "扣款时间：2026-12-04 08:30:12",
+      "交易单号：PDD-MOCK-BILL-01",
+      "商户：模拟小铺"
+    ],
+    "expectedScenario": "payment",
+    "expectedAmount": 2450,
+    "expectedDirection": "expense"
+  },
+  {
+    "name": "拼多多先用后付仍待扣款",
+    "channel": "text",
+    "source": "pinduoduo",
+    "lines": [
+      "拼多多",
+      "先用后付账单详情",
+      "交易状态：待扣款",
+      "订单金额：¥32.00",
+      "优惠金额：¥7.50",
+      "实际扣款：¥24.50",
+      "交易方向：扣款",
+      "扣款时间：2026-12-04 08:30:12",
+      "交易单号：PDD-MOCK-BILL-01",
+      "商户：模拟小铺"
+    ]
+  },
+  {
+    "name": "拼多多只有订单金额和优惠不补出金额",
+    "channel": "text",
+    "source": "pinduoduo",
+    "lines": [
+      "拼多多",
+      "先用后付账单详情",
+      "交易状态：已扣款",
+      "订单金额：¥32.00",
+      "优惠金额：¥7.50",
+      "交易方向：扣款",
+      "扣款时间：2026-12-04 08:30:12",
+      "交易单号：PDD-MOCK-BILL-01",
+      "商户：模拟小铺"
+    ],
+    "expectedScenario": "payment",
+    "expectedAmount": null,
+    "expectedDirection": "expense",
+    "partial": true
+  },
+  {
+    "name": "拼多多扣款时间未展示",
+    "channel": "text",
+    "source": "pinduoduo",
+    "lines": [
+      "拼多多",
+      "先用后付账单详情",
+      "交易状态：已扣款",
+      "订单金额：¥32.00",
+      "优惠金额：¥7.50",
+      "实际扣款：¥24.50",
+      "交易方向：扣款",
+      "交易单号：PDD-MOCK-BILL-01",
+      "商户：模拟小铺"
+    ]
+  },
+  {
+    "name": "京东钱包通用账单保留收入方向",
+    "channel": "text",
+    "source": "jd",
+    "lines": [
+      "京东",
+      "京东钱包账单",
+      "状态：入账成功",
+      "入账金额：¥32.80",
+      "交易方向：收入",
+      "交易时间：2026-12-04 08:22",
+      "交易单号：JD-CREDIT-MOCK-01"
+    ],
+    "expectedScenario": "receipt",
+    "expectedAmount": 3280,
+    "expectedDirection": "income"
+  },
+  {
+    "name": "京东钱包入账账单与支出方向冲突",
+    "channel": "text",
+    "source": "jd",
+    "lines": [
+      "京东",
+      "京东钱包账单",
+      "状态：入账成功",
+      "入账金额：¥32.80",
+      "交易方向：支出",
+      "交易时间：2026-12-04 08:22",
+      "交易单号：JD-CREDIT-MOCK-01"
+    ]
+  },
+  {
+    "name": "京东钱包只提取本次部分退款",
+    "channel": "text",
+    "source": "jd",
+    "lines": [
+      "京东",
+      "京东钱包部分退款详情",
+      "状态：部分退款已到账",
+      "原支付金额：¥100.00",
+      "本次退款金额：¥15.20",
+      "交易方向：退款入账",
+      "交易时间：2026-12-04 08:22",
+      "退款单号：JD-REFUND-MOCK-01"
+    ],
+    "expectedScenario": "refund",
+    "expectedAmount": 1520,
+    "expectedDirection": "income"
+  },
+  {
+    "name": "京东钱包退款仍在处理中",
+    "channel": "text",
+    "source": "jd",
+    "lines": [
+      "京东",
+      "京东钱包部分退款详情",
+      "状态：退款处理中",
+      "原支付金额：¥100.00",
+      "本次退款金额：¥15.20",
+      "交易方向：退款入账",
+      "交易时间：2026-12-04 08:22",
+      "退款单号：JD-REFUND-MOCK-01"
+    ]
+  },
+  {
+    "name": "美团电影订单取实付金额",
+    "channel": "text",
+    "source": "meituan",
+    "lines": [
+      "美团",
+      "电影订单详情",
+      "交易状态：购票成功",
+      "票面金额：¥95.00",
+      "优惠金额：¥15.00",
+      "实付金额：¥80.00",
+      "交易方向：支出",
+      "付款时间：2026-12-04 19:22",
+      "商户：模拟影院"
+    ],
+    "expectedScenario": "payment",
+    "expectedAmount": 8000,
+    "expectedDirection": "expense"
+  },
+  {
+    "name": "美团电影订单取消",
+    "channel": "text",
+    "source": "meituan",
+    "lines": [
+      "美团",
+      "电影订单详情",
+      "交易状态：交易关闭",
+      "票面金额：¥95.00",
+      "优惠金额：¥15.00",
+      "实付金额：¥80.00",
+      "交易方向：支出",
+      "付款时间：2026-12-04 19:22",
+      "商户：模拟影院"
+    ]
+  },
+  {
+    "name": "美团代金券展开付款时间",
+    "channel": "text",
+    "source": "meituan",
+    "lines": [
+      "美团",
+      "代金券订单详情",
+      "状态：已支付",
+      "实付金额：¥11.00",
+      "交易方向：支出",
+      "付款时间：2026-12-04 15:00",
+      "商户：模拟茶饮店"
+    ],
+    "expectedScenario": "payment",
+    "expectedAmount": 1100,
+    "expectedDirection": "expense"
+  },
+  {
+    "name": "美团代金券付款时间未展开",
+    "channel": "text",
+    "source": "meituan",
+    "lines": [
+      "美团",
+      "代金券订单详情",
+      "状态：已支付",
+      "实付金额：¥11.00",
+      "交易方向：支出",
+      "商户：模拟茶饮店"
+    ]
+  },
+  {
+    "name": "微信支付交易编号不能充当金额",
+    "channel": "text",
+    "source": "wechat",
+    "lines": [
+      "微信支付",
+      "支付成功",
+      "交易状态：支付成功",
+      "交易方向：支出",
+      "交易单号：2026120400100328716",
+      "交易时间：2026-12-04 09:32"
+    ],
+    "expectedScenario": "payment",
+    "expectedAmount": null,
+    "expectedDirection": "expense",
+    "partial": true
   }
 ]

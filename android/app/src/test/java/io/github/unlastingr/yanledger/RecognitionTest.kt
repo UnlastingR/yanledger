@@ -99,6 +99,19 @@ class RecognitionTest {
         assertTrue(events.accept("wechat:1", digest(pay.lines.toString()), 2001))
     }
 
+    @Test fun amountKeypadRespectsCurrencyAndSupportsCorrections() {
+        fun type(keys: String, currency: Currency): String =
+            keys.fold("") { value, key -> updateAmount(value, key.toString(), currency) }
+
+        assertEquals("12.50", type("012.502", Currency.CNY))
+        assertEquals("0.105", type(".1056", Currency.KWD))
+        assertEquals("18", type("1.8", Currency.JPY))
+        assertEquals("12.", updateAmount("12.5", "backspace", Currency.CNY))
+        assertEquals("", updateAmount("12.5", "clear", Currency.CNY))
+        assertEquals(MAX_AMOUNT, Currency.CNY.parseMinor(type("99999999999999.99", Currency.CNY)))
+        assertEquals("12.3", type("12..3", Currency.CNY))
+    }
+
     @Test fun moneyMinorUnitsAndTransferImpact() {
         assertEquals(123L, Currency.CNY.parseMinor("1.23"))
         assertEquals(201L, Currency.JPY.parseMinor("201"))
