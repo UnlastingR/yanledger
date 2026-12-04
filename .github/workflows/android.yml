@@ -41,7 +41,11 @@ jobs:
         run: |
           sdkmanager --install 'platforms;android-35' 'build-tools;35.0.0'
           ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Install emulator and Android 35 system image
+        timeout-minutes: 7
+        run: sdkmanager --install emulator platform-tools 'system-images;android-35;google_apis;x86_64'
       - name: Boot a KVM Android emulator and run offline UI checks
+        timeout-minutes: 9
         run: bash scripts/android-emulator-smoke.sh
       - name: Preserve debug APK and test evidence
         if: always()
