@@ -38,7 +38,9 @@ cd android
 ./gradlew --no-daemon -PenableSelfHostedSms=true :app:assembleSelfHostedDebug
 ```
 
-夹具位于 [cases.json](android/app/src/test/resources/recognition/cases.json)。单元测试报告样本命中、错触发、漏识别、金额和方向结果，以及预热后纯匹配耗时。工作流在 GitHub 托管 KVM 模拟器验证离线账本、分享识别、规则签名和回退、档案导入，以及同次临时证书签名的原位升级。临时 Docker Compose 服务供 Go 集成和 Android 双客户端验收使用。自托管测试版通过 Android 权限界面请求授权；只有系统授权成功才会使用模拟器电话接口验证短信投递。产物包含调试 APK、测试日志及 320dp、412dp 两种宽度的首页、录入和待确认截图。 [覆盖矩阵](docs/coverage.md)截图文件为 `01-ledger.png`、`02-quick-entry.png`、`03-recognition-review.png`，标准宽度文件带 `412dp-` 前缀。截图使用合成交易，表示砚账的界面预览。
+夹具位于 [cases.json](android/app/src/test/resources/recognition/cases.json)。单元测试报告样本命中、错触发、漏识别、金额和方向结果，以及预热后纯匹配耗时。工作流在 GitHub 托管 KVM 模拟器验证离线账本、分享识别、规则签名和回退、档案导入，以及同次临时证书签名的原位升级。临时 Docker Compose 服务供 Go 集成和 Android 双客户端验收使用。自托管测试版通过 Android 权限界面请求授权；只有系统授权成功才会使用模拟器电话接口验证短信投递。产物包含调试 APK、测试日志及 320dp、412dp 两种宽度的首页、录入和待确认截图。 [覆盖矩阵](docs/coverage.md)
+
+截图文件为 `01-ledger.png`、`02-quick-entry.png`、`03-recognition-review.png`，标准宽度文件带 `412dp-` 前缀。截图使用合成交易，表示砚账的界面预览。
 
 ## 数据与范围
 

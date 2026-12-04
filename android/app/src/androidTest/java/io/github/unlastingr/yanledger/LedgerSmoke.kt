@@ -334,7 +334,17 @@ class LedgerSmoke {
     }
 
     private fun scrollLedgerTo(text: String) {
-        compose.onNodeWithTag("ledger_list", useUnmergedTree = true).performScrollToNode(hasText(text))
+        // The first frame after installation or a force-stop can precede Room's first emission.
+        compose.waitUntil(12_000) {
+            compose.onAllNodesWithTag("ledger_day", useUnmergedTree = true)
+                .fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+        }
+        try {
+            compose.onNodeWithTag("ledger_list", useUnmergedTree = true).performScrollToNode(hasText(text))
+        } catch (failure: AssertionError) {
+            evidenced("ledger-scroll-failure")
+            throw failure
+        }
     }
 
     private fun findText(value: String) = compose.onNodeWithText(value, useUnmergedTree = true)

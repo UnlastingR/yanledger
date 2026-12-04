@@ -152,7 +152,7 @@ private fun DaySummary(day: LocalDate, entries: List<Entry>, currentYear: Int) {
     val label = if (day.year == currentYear) "${day.monthValue}月${day.dayOfMonth}日 周$dayName"
         else "${day.year}年${day.monthValue}月${day.dayOfMonth}日"
     Row(
-        Modifier.fillMaxWidth().background(ledgerIvory).padding(horizontal = 14.dp, vertical = 7.dp),
+        Modifier.fillMaxWidth().background(ledgerIvory).padding(horizontal = 14.dp, vertical = 7.dp).testTag("ledger_day"),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, Modifier.semantics { heading() }, fontWeight = FontWeight.SemiBold,
