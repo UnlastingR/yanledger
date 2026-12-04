@@ -79,7 +79,7 @@ new_cert="$(certificate "$standard")"
 isolated_cert="$(keytool -exportcert -keystore "$ANDROID_USER_HOME/debug.keystore" \
     -storepass android -alias androiddebugkey | sha256sum | cut -d ' ' -f 1)"
 {
-    printf '0.1.1 certificate SHA-256: %s\n0.1.2 certificate SHA-256: %s\n' "$old_cert" "$new_cert"
+    printf '0.1.1 certificate SHA-256: %s\n0.1.3 certificate SHA-256: %s\n' "$old_cert" "$new_cert"
     "$build_tools/aapt" dump badging "$baseline/debug/app-debug.apk" | sed -n '1p'
     "$build_tools/aapt" dump badging "$standard" | sed -n '1p'
     printf 'APK file SHA-256 (separate from certificate fingerprints):\n'
@@ -89,7 +89,7 @@ test -n "$old_cert"
 test "$old_cert" = "$new_cert"
 test "$new_cert" = "$isolated_cert"
 grep -q "name='$app' versionCode='2'" "$evidence/apk-signing.txt"
-grep -q "name='$app' versionCode='3'" "$evidence/apk-signing.txt"
+grep -q "name='$app' versionCode='4'" "$evidence/apk-signing.txt"
 "$build_tools/aapt" dump permissions "$standard" | tee "$evidence/standard-permissions.txt"
 "$build_tools/aapt" dump permissions "$self_hosted" | tee "$evidence/self-hosted-permissions.txt"
 sms_permissions='android\.permission\.(READ_SMS|RECEIVE_SMS|SEND_SMS|RECEIVE_MMS|RECEIVE_WAP_PUSH)'
@@ -155,6 +155,10 @@ android_rules_result=0
 run_test 'RuleAndArchiveTest#signedHttpsRuleChangesTheRunningAndroidRecognizer' || android_rules_result=$?
 run_test 'RuleAndArchiveTest#archivePreservesAccountAndTransferAndRejectsCollisionsAtomically'
 run_test 'RuleAndArchiveTest#messagingAndGroupedNotificationsCannotBecomeTransactions'
+adb -e reverse tcp:8787 tcp:8787
+adb -e push "${RUNNER_TEMP:?}/yanledger-sync-fixture/tls-fullchain.pem" /data/local/tmp/yanledger-test-ca.pem
+run_test 'RealSyncTest#twoClientsRecoverFromLostReplyAndResolveAgainstRealPostgres'
+run_test 'SyncSettingsSmoke#configIsOptInSealedAndCanBeClearedWithoutLosingLedger'
 
 target="$app.selfhosted"
 adb -e shell cmd connectivity airplane-mode disable

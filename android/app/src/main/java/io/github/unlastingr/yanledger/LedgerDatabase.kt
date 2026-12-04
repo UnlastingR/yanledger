@@ -1,5 +1,6 @@
 package io.github.unlastingr.yanledger
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -8,11 +9,15 @@ import androidx.room.Insert
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.RoomDatabase
-import androidx.room.Update
+import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "records")
-internal data class LedgerRow(@PrimaryKey val id: String, val payload: String) {
+internal data class LedgerRow(
+    @PrimaryKey val id: String,
+    val payload: String,
+    @ColumnInfo(defaultValue = "0") val revision: Long = 0,
+) {
     val record: Record get() = ledgerJson.decodeFromString(payload)
 }
 
@@ -41,8 +46,7 @@ internal interface LedgerDao {
     @Query("SELECT * FROM records WHERE id = :id")
     suspend fun record(id: String): LedgerRow?
 
-    @Insert suspend fun insert(row: LedgerRow)
-    @Update suspend fun update(row: LedgerRow)
+    @Upsert suspend fun put(row: LedgerRow)
 
     @Query("DELETE FROM records WHERE id = :id")
     suspend fun delete(id: String)
@@ -78,7 +82,11 @@ internal interface LedgerDao {
     suspend fun dropDraft(id: String)
 }
 
-@Database(entities = [LedgerRow::class, DraftRow::class], version = 1)
+@Database(
+    entities = [LedgerRow::class, DraftRow::class, OutboxRow::class, ConflictRow::class, SyncCursor::class],
+    version = 2,
+)
 internal abstract class LedgerDatabase : RoomDatabase() {
     abstract fun ledgerDao(): LedgerDao
+    abstract fun syncDao(): SyncDao
 }

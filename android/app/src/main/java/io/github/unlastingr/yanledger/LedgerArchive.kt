@@ -36,7 +36,7 @@ internal fun validateArchiveRecords(records: List<Record>) {
     require(records.map { it.id }.toSet().size == records.size) { "账本文件有重复记录编号" }
     val accounts = defaultAccounts + records.mapNotNull { record -> record.account?.let { record.id to it } }
     for (record in records) {
-        require(idPattern.matches(record.id) && record.id !in defaultAccounts && record.createdAt >= 0 &&
+        require(idPattern.matches(record.id) && record.id !in defaultAccounts && record.createdAt >= 0 && !record.deleted &&
             (record.origin == null || Source.fromKey(record.origin) != null)) { "账本记录数据无效" }
         when (record.kind) {
             "account" -> {

@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -88,7 +89,7 @@ private enum class Tab(val title: String, val icon: ImageVector) {
 }
 
 private enum class SettingsSection(val title: String) {
-    INPUTS("识别入口"), RULES("规则管理"), ARCHIVE("账本文件"),
+    INPUTS("识别入口"), RULES("规则管理"), ARCHIVE("账本文件"), SYNC("同步"),
 }
 
 internal data class EditTarget(val row: LedgerRow? = null, val draft: DraftRow? = null)
@@ -434,7 +435,7 @@ private fun RecognitionSettings(
     }
     LazyColumn(modifier.testTag("settings_list"), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SettingsSection.entries.forEach { option ->
                     FilterChip(
                         selected = section == option,
@@ -472,6 +473,8 @@ private fun RecognitionSettings(
             item { SmsSettings(app) }
         } else if (section == SettingsSection.ARCHIVE) {
             item { LedgerArchiveSettings(app.repository) }
+        } else if (section == SettingsSection.SYNC) {
+            item { SyncPanel(app) }
         } else {
             item {
                 Text("识别规则", Modifier.testTag("rules"), style = MaterialTheme.typography.titleLarge)

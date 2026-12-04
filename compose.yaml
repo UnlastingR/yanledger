@@ -1,0 +1,57 @@
+services:
+  db:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_USER: yanledger
+      POSTGRES_DB: yanledger
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    secrets: [db_password]
+    volumes:
+      - ledger_db:/var/lib/postgresql/data
+    networks: [database]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "yanledger", "-d", "yanledger"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  ledger:
+    build: ./server
+    depends_on:
+      db:
+        condition: service_healthy
+    user: "${YANLEDGER_UID:-1000}:${YANLEDGER_GID:-1000}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      PGHOST: db
+      PGSSLMODE: disable
+      YANLEDGER_LISTEN: 0.0.0.0:8787
+      YANLEDGER_DB_PASSWORD_FILE: /run/secrets/db_password
+      YANLEDGER_CREDENTIALS_FILE: /run/secrets/ledger_credentials
+      YANLEDGER_TLS_CERT_FILE: /run/secrets/tls_cert
+      YANLEDGER_TLS_KEY_FILE: /run/secrets/tls_key
+    ports:
+      - "127.0.0.1:${YANLEDGER_PORT:-8787}:8787"
+    secrets: [db_password, ledger_credentials, tls_cert, tls_key]
+    networks: [default, database]
+    restart: unless-stopped
+
+secrets:
+  db_password:
+    file: "${YANLEDGER_SECRETS_DIR:-./secrets}/db-password"
+  ledger_credentials:
+    file: "${YANLEDGER_SECRETS_DIR:-./secrets}/ledgers.json"
+  tls_cert:
+    file: "${YANLEDGER_SECRETS_DIR:-./secrets}/tls-fullchain.pem"
+  tls_key:
+    file: "${YANLEDGER_SECRETS_DIR:-./secrets}/tls-key.pem"
+
+networks:
+  database:
+    internal: true
+
+volumes:
+  ledger_db:

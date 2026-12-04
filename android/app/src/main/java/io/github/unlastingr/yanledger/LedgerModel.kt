@@ -105,6 +105,7 @@ internal data class Record(
     val entry: Entry? = null,
     val origin: String? = null,
     val createdAt: Long = 0,
+    val deleted: Boolean = false,
 )
 
 internal val defaultAccounts = mapOf(CASH_ID to Account("现金", "CNY"), BANK_ID to Account("银行卡", "CNY"))

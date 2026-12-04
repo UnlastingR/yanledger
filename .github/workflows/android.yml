@@ -14,7 +14,7 @@ concurrency:
 jobs:
   android:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -24,6 +24,10 @@ jobs:
           ref: ce00e1cb9492999416e277c375676b73870ab52c # verified 0.1.1 source
           path: upgrade-fixture
           persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
       - name: Select JDK 17 and create a disposable signing certificate
         run: |
           android_user="$RUNNER_TEMP/yanledger-android-user"
@@ -59,9 +63,15 @@ jobs:
       - name: Install emulator and Android 35 system image
         timeout-minutes: 7
         run: sdkmanager --install emulator platform-tools 'system-images;android-35;google_apis;x86_64'
-      - name: Run Android upgrade, offline UI and permission checks on KVM
+      - name: Start a disposable Compose backend and run PostgreSQL tests
+        timeout-minutes: 12
+        run: bash scripts/sync-fixture.sh start
+      - name: Run Android sync, upgrade, offline UI and permission checks on KVM
         timeout-minutes: 15
         run: bash scripts/android-emulator-smoke.sh
+      - name: Stop the disposable Compose backend
+        if: always()
+        run: bash scripts/sync-fixture.sh stop
       - name: Preserve debug APK and test evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

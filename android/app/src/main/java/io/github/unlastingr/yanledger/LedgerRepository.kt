@@ -19,33 +19,41 @@ internal data class LedgerSnapshot(
 
 internal class LedgerRepository(private val db: LedgerDatabase) {
     private val dao = db.ledgerDao()
+    val sync = LedgerSync(db)
     val snapshots = combine(dao.recordsFlow(), dao.draftsFlow(), ::LedgerSnapshot)
 
     suspend fun createAccount(name: String, currency: Currency) = db.withTransaction {
         val cleanName = name.trim()
         require(cleanName.isNotEmpty() && cleanName.codePointCount(0, cleanName.length) <= 32 &&
             '\u0000' !in cleanName) { "账户名称需为 1 至 32 个字符" }
-        insert(Record(newId(), "account", account = Account(cleanName, currency.name)))
+        sync.stage(Record(newId(), "account", account = Account(cleanName, currency.name)))
     }
 
     suspend fun saveEntry(expected: LedgerRow?, entry: Entry, draft: DraftRow? = null) = db.withTransaction {
         entry.validate(LedgerSnapshot(dao.records()).accounts)
         if (expected != null) {
-            require(dao.record(expected.id) == expected && expected.record.entry != null && draft == null) {
-                "账单已变动，请重新打开"
-            }
-            dao.update(expected.copy(payload = ledgerJson.encodeToString(expected.record.copy(entry = entry))))
+            require(draft == null) { "请重新打开账单" }
+            val current = editable(expected)
+            sync.stage(current.record.copy(entry = entry), current)
         } else {
             if (draft != null) require(dao.draft(draft.id) == draft) { "该草稿已处理，请重新打开列表" }
-            insert(Record(newId(), "entry", entry = entry, origin = draft?.candidate?.source,
+            sync.stage(Record(newId(), "entry", entry = entry, origin = draft?.candidate?.source,
                 createdAt = System.currentTimeMillis()))
             if (draft != null) dao.completeDraft(draft.id)
         }
     }
 
     suspend fun deleteEntry(expected: LedgerRow) = db.withTransaction {
-        require(dao.record(expected.id) == expected && expected.record.entry != null) { "账单已变动，请重新打开" }
-        dao.delete(expected.id)
+        val current = editable(expected)
+        sync.stage(Record(current.id, "entry", deleted = true), current)
+    }
+
+    private suspend fun editable(expected: LedgerRow): LedgerRow {
+        val current = requireNotNull(dao.record(expected.id)) { "账单已变动，请重新打开" }
+        require(current.payload == expected.payload && current.record.entry != null && !sync.hasConflict(expected.id)) {
+            "账单已变动，请重新打开或先处理同步冲突"
+        }
+        return current
     }
 
     suspend fun capture(candidate: Candidate): Boolean = db.withTransaction {
@@ -68,7 +76,7 @@ internal class LedgerRepository(private val db: LedgerDatabase) {
         if (draft.stableKey == null) dao.dropDraft(draft.id) else dao.completeDraft(draft.id)
     }
 
-    suspend fun exportLedger(): ByteArray = writeArchive(dao.records().map(LedgerRow::record))
+    suspend fun exportLedger(): ByteArray = writeArchive(dao.records().map(LedgerRow::record).filterNot(Record::deleted))
 
     suspend fun importLedger(archive: LedgerArchive): ArchiveImportResult = db.withTransaction {
         require(archive.schemaVersion == 1) { "此版本不支持该账本格式" }
@@ -79,11 +87,8 @@ internal class LedgerRepository(private val db: LedgerDatabase) {
             require(saved == null || saved == incoming) { "有相同编号的记录内容不同，未导入任何数据" }
             saved == null
         }
-        additions.forEach { insert(it) }
+        additions.forEach { sync.stage(it) }
         ArchiveImportResult(additions.size, archive.records.size - additions.size)
     }
 
-    private suspend fun insert(record: Record) {
-        dao.insert(LedgerRow(record.id, ledgerJson.encodeToString(record)))
-    }
 }

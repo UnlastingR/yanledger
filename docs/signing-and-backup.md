@@ -2,7 +2,7 @@
 
 砚账标准版的应用 ID 是 `io.github.unlastingr.yanledger`。自托管短信测试版使用 `io.github.unlastingr.yanledger.selfhosted`，可并行安装，各自有独立的本地账本。长期原位升级需要沿用相同应用 ID、受同一证书信任的签名，以及递增的 `versionCode`。公开 CI 的预览 APK 每次以该 job 独立的临时证书构建。
 
-本项目 CI 从已验收的 0.1.1 源码构建 `versionCode=2`，与 `versionCode=3` 的标准版使用本 job 同一个临时测试证书。模拟器用 0.1.1 写入虚构账单和待确认草稿，直接覆盖安装新版，再在界面核对两条数据。证书 SHA-256 指纹与 APK 文件 SHA-256 是两个不同的值，都记录在 `android-evidence/apk-signing.txt`。CI 的私钥只在 runner 临时目录内使用。
+本项目 CI 从已验收的 0.1.1 源码构建 `versionCode=2`，与 `versionCode=4` 的 0.1.3 标准版使用本 job 同一个临时测试证书。模拟器用 0.1.1 写入虚构账单和待确认草稿，直接覆盖安装新版，再在界面核对两条数据，同时验证 Room 从版本 1 迁移到版本 2。证书 SHA-256 指纹与 APK 文件 SHA-256 是两个不同的值，都记录在 `android-evidence/apk-signing.txt`。CI 的私钥只在 runner 临时目录内使用。
 
 ## 由自己管理后续 APK 的签名
 

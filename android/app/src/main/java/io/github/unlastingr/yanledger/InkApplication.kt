@@ -32,8 +32,11 @@ class InkApplication : Application() {
         })
     }
 
+    internal val syncPreferences by lazy { SyncPreferences(this) }
+
     internal val repository by lazy {
-        LedgerRepository(Room.databaseBuilder(this, LedgerDatabase::class.java, "yanledger.db").build())
+        LedgerRepository(Room.databaseBuilder(this, LedgerDatabase::class.java, "yanledger.db")
+            .addMigrations(syncMigration).build())
     }
     internal val recognition by lazy { Recognition(rules::active) }
     private val selection by lazy {
