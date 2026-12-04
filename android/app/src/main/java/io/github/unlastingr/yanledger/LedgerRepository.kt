@@ -68,6 +68,21 @@ internal class LedgerRepository(private val db: LedgerDatabase) {
         if (draft.stableKey == null) dao.dropDraft(draft.id) else dao.completeDraft(draft.id)
     }
 
+    suspend fun exportLedger(): ByteArray = writeArchive(dao.records().map(LedgerRow::record))
+
+    suspend fun importLedger(archive: LedgerArchive): ArchiveImportResult = db.withTransaction {
+        require(archive.schemaVersion == 1) { "此版本不支持该账本格式" }
+        validateArchiveRecords(archive.records)
+        val existing = dao.records().associate { it.id to it.record }
+        val additions = archive.records.filter { incoming ->
+            val saved = existing[incoming.id]
+            require(saved == null || saved == incoming) { "有相同编号的记录内容不同，未导入任何数据" }
+            saved == null
+        }
+        additions.forEach { insert(it) }
+        ArchiveImportResult(additions.size, archive.records.size - additions.size)
+    }
+
     private suspend fun insert(record: Record) {
         dao.insert(LedgerRow(record.id, ledgerJson.encodeToString(record)))
     }

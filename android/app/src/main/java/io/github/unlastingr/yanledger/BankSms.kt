@@ -12,12 +12,19 @@ private val datePattern = Regex("""(?<![0-9])([0-9]{4})[-/年]([0-9]{1,2})[-/月
 private val balanceMarker = Regex("余额|可用额度|可用余额|剩余额度")
 private val debitWords = setOf("消费", "支出", "扣款")
 
-internal fun recognizeSms(text: String, pack: RulePack): Candidate? {
+private val smsExcluded = spamWords + listOf(
+    "优惠", "活动", "领取", "贷款", "退款", "失败", "未成功", "取消", "预授权", "撤销", "冲正",
+    "登录", "验证", "一次性密码", "动态口令", "交易口令", "验证码", "密码", "勿透露", "请勿泄露",
+    "otp", "one-time", "verification code",
+)
+
+internal fun recognizeSms(text: String, pack: RulePack, pinnedBank: BankHint? = null): Candidate? {
     if (text.length !in 1..2048 || '\u0000' in text) return null
     val normalized = normalizeText(text)
-    if (spamWords.any { it in normalized } || listOf("优惠", "活动", "领取", "贷款", "退款", "失败").any { it in normalized }) return null
+    if (smsExcluded.any { normalized.contains(it, ignoreCase = true) }) return null
     val sender = senderPattern.find(normalized)?.groupValues?.get(1) ?: return null
     val bank = pack.banks.firstOrNull { sender in it.senders } ?: return null
+    if (pinnedBank != null && (bank.name != pinnedBank.name || sender !in pinnedBank.senders)) return null
     val transaction = balanceMarker.split(normalized, limit = 2).first()
     val tail = cardTailPattern.findAll(transaction).singleOrNull()?.groupValues?.get(1) ?: return null
     val match = transactionPattern.findAll(transaction).singleOrNull() ?: return null
@@ -38,7 +45,8 @@ internal fun recognizeSms(text: String, pack: RulePack): Candidate? {
         if (date != null) appendLine("交易时间:$date")
         appendLine("商户:${bank.name}")
     }
-    return DeclarativeAdapter(Source.BANK_SMS)
-        .recognize(page.lineSequence().filter(String::isNotBlank).toList(), Channel.SMS, pack)
-        ?.copy(cardTail = tail)
+    val candidate = DeclarativeAdapter(Source.BANK_SMS)
+        .recognize(page.lineSequence().filter(String::isNotBlank).toList(), Channel.SMS, pack) ?: return null
+    if (pinnedBank != null && candidate.incomplete) return null
+    return candidate.copy(cardTail = tail, channel = if (pinnedBank == null) Channel.SMS.key else Channel.SMS_AUTO.key)
 }

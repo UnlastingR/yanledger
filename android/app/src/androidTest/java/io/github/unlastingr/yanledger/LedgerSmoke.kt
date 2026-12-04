@@ -18,6 +18,9 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
 import java.time.LocalDate
 import org.junit.Before
 import org.junit.Rule
@@ -88,6 +91,36 @@ class LedgerSmoke {
         findText("丢弃").performClick()
         findText("确认丢弃").performClick()
         await("暂无待确认草稿")
+    }
+
+    @Test fun retainsConfirmedEntryAndPendingDraftAfterUpgrade() {
+        scrollLedgerTo("手记验收")
+        findText("手记验收").assertIsDisplayed()
+        findText("−12.50").assertIsDisplayed()
+        findText("待确认").performClick()
+        await("1 笔待确认")
+        findText("升级前草稿").assertIsDisplayed()
+        findText("23.50 CNY").assertIsDisplayed()
+    }
+
+    @Test fun restoresLegacyDebugExportThroughPicker() {
+        findText("设置").performClick()
+        findText("账本文件").performClick()
+        findText("导入账本").performClick()
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val filename = By.text("yanledger-legacy-ci.json")
+        if (!device.wait(Until.hasObject(filename), 2_000)) {
+            device.findObject(By.desc("Show roots"))?.click()
+            device.wait(Until.findObject(By.text("Downloads")), 8_000)?.click()
+        }
+        requireNotNull(device.wait(Until.findObject(filename), 8_000)) {
+            "Android document picker did not show the synthetic backup"
+        }.click()
+        await("已导入 4 条记录，跳过 0 条相同记录")
+        findText("账单").performClick()
+        scrollLedgerTo("手记验收")
+        findText("手记验收").assertIsDisplayed()
+        findText("−12.50").assertIsDisplayed()
     }
 
     @Test fun entriesPersistAfterForceStop() {

@@ -29,7 +29,8 @@ internal enum class Source(val key: String, val title: String, val packageName: 
 }
 
 internal enum class Channel(val key: String, val title: String) {
-    PAGE("page", "页面"), TEXT("text", "分享 / 粘贴"), NOTIFICATION("notification", "通知"), SMS("sms", "短信分享"),
+    PAGE("page", "页面"), TEXT("text", "分享 / 粘贴"), NOTIFICATION("notification", "通知"),
+    SMS("sms", "短信分享"), SMS_AUTO("sms_auto", "短信自动"),
 }
 
 internal enum class Scenario(val type: EntryType, val title: String, val directions: Set<String>) {
@@ -73,7 +74,11 @@ internal data class RulePack(
 )
 
 @Serializable
-internal data class RuleHistory(val current: RulePack, val previous: RulePack? = null)
+internal data class RuleHistory(
+    val current: RulePack,
+    val previous: RulePack? = null,
+    val highestVersion: Int = maxOf(current.version, previous?.version ?: 0),
+)
 
 internal fun normalizeText(text: String): String = Normalizer.normalize(text, Normalizer.Form.NFKC).trim()
 
@@ -137,20 +142,24 @@ private fun checkedTerms(terms: List<String>, required: Boolean = true): List<St
     return normalized
 }
 
-internal fun readRule(input: InputStream): String {
-    val bytes = ByteArray(MAX_RULE_BYTES + 1)
-    var count = 0
-    while (count < bytes.size) {
-        val read = input.read(bytes, count, bytes.size - count)
-        if (read == -1) break
-        count += read
+internal fun readRule(input: InputStream): String =
+    strictUtf8(readBounded(input, MAX_RULE_BYTES, "规则文件超过 24 KiB"))
+
+internal fun readBounded(input: InputStream, limit: Int, error: String): ByteArray {
+    val output = java.io.ByteArrayOutputStream(minOf(8192, limit))
+    val buffer = ByteArray(minOf(8192, limit + 1))
+    while (output.size() <= limit) {
+        val read = input.read(buffer, 0, minOf(buffer.size, limit + 1 - output.size()))
+        if (read == -1) return output.toByteArray()
+        output.write(buffer, 0, read)
     }
-    require(count <= MAX_RULE_BYTES) { "规则文件超过 24 KiB" }
-    return try {
-        bytes.decodeToString(endIndex = count, throwOnInvalidSequence = true)
-    } catch (_: java.nio.charset.CharacterCodingException) {
-        throw IllegalArgumentException("规则文件需要使用 UTF-8")
-    }
+    throw IllegalArgumentException(error)
+}
+
+internal fun strictUtf8(bytes: ByteArray): String = try {
+    bytes.decodeToString(throwOnInvalidSequence = true)
+} catch (_: java.nio.charset.CharacterCodingException) {
+    throw IllegalArgumentException("文件需要使用 UTF-8")
 }
 
 internal interface RuleStorage {
@@ -166,28 +175,45 @@ internal class Rules(private val bundled: Map<Source, RulePack>, private val sto
 
     fun active(source: Source): RulePack = state.value.getValue(source).current
 
+    fun builtIn(source: Source): RulePack = bundled.getValue(source)
+
     @Synchronized
     fun install(text: String): RulePack {
         val pack = parseRule(text)
         val source = requireNotNull(Source.fromKey(pack.source))
-        val current = state.value.getValue(source).current
-        require(pack.version > current.version) { "导入版本必须高于当前版本，可使用回退切换旧版" }
-        replace(source, RuleHistory(pack, current))
+        val history = state.value.getValue(source)
+        require(pack.version > history.current.version) { "导入版本必须高于当前版本，可使用回退切换旧版" }
+        install(source, pack, history)
         return pack
+    }
+
+    @Synchronized
+    fun installRemote(source: Source, text: String): RuleUpdateResult {
+        val pack = parseRule(text)
+        require(pack.source == source.key) { "签名包的来源与所选来源不符" }
+        val history = state.value.getValue(source)
+        if (pack == history.current) return RuleUpdateResult(pack.version, changed = false)
+        require(pack.version > history.highestVersion) { "远端版本未超过已接受的最高版本，仍使用原规则" }
+        install(source, pack, history)
+        return RuleUpdateResult(pack.version, changed = true)
+    }
+
+    private fun install(source: Source, pack: RulePack, history: RuleHistory) {
+        replace(source, RuleHistory(pack, history.current, maxOf(pack.version, history.highestVersion)))
     }
 
     @Synchronized
     fun rollback(source: Source) {
         val history = state.value.getValue(source)
         val previous = requireNotNull(history.previous) { "没有可回退的版本" }
-        replace(source, RuleHistory(previous, history.current))
+        replace(source, history.copy(current = previous, previous = history.current))
     }
 
     @Synchronized
     fun reset(source: Source) {
-        val current = state.value.getValue(source).current
+        val history = state.value.getValue(source)
         val defaults = bundled.getValue(source)
-        if (current != defaults) replace(source, RuleHistory(defaults, current))
+        if (history.current != defaults) replace(source, history.copy(current = defaults, previous = history.current))
     }
 
     private fun restore(source: Source): RuleHistory? {
@@ -198,7 +224,8 @@ internal class Rules(private val bundled: Map<Source, RulePack>, private val sto
             val current = validatePack(history.current)
             val previous = history.previous?.let(::validatePack)
             require(current.source == source.key && (previous == null || previous.source == source.key))
-            RuleHistory(current, previous)
+            require(history.highestVersion in maxOf(current.version, previous?.version ?: 0)..1_000_000)
+            RuleHistory(current, previous, maxOf(history.highestVersion, bundled.getValue(source).version))
         }.getOrNull()
     }
 

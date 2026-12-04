@@ -5,7 +5,12 @@ cd "$(dirname "$0")/.."
 evidence="$PWD/android-evidence"
 mkdir -p "$evidence"
 app=io.github.unlastingr.yanledger
-runner="$app.test/androidx.test.runner.AndroidJUnitRunner"
+target="$app"
+baseline="upgrade-fixture/android/app/build/outputs/apk"
+apks="android/app/build/outputs/apk"
+standard="$apks/standard/debug/app-standard-debug.apk"
+self_hosted="$apks/selfHosted/debug/app-selfHosted-debug.apk"
+build_tools="$ANDROID_HOME/build-tools/35.0.0"
 image='system-images;android-35;google_apis;x86_64'
 emulator_pid=
 
@@ -51,8 +56,8 @@ for attempt in $(seq 1 45); do
 done
 test "$(timeout 5 adb -e shell getprop sys.boot_completed | tr -d '\r')" = 1
 adb -e shell wm dismiss-keyguard
-adb -e install android/app/build/outputs/apk/debug/app-debug.apk
-adb -e install android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb -e shell wm size 320x640
+adb -e shell wm density 160
 adb -e shell cmd connectivity airplane-mode enable
 adb -e shell svc wifi disable
 adb -e shell svc data disable
@@ -60,10 +65,79 @@ test "$(adb -e shell settings get global airplane_mode_on | tr -d '\r')" = 1
 
 run_test() {
     local class=$1
-    local output="$evidence/${class//#/-}.txt"
-    timeout 90 adb -e shell am instrument -w -r -e class "$app.$class" "$runner" | tee "$output"
+    local output="$evidence/${2:-${class//#/-}}.txt"
+    timeout 90 adb -e shell am instrument -w -r -e class "$app.$class" \
+        "$target.test/androidx.test.runner.AndroidJUnitRunner" | tee "$output"
     grep -q 'OK (1 test)' "$output" && grep -q 'INSTRUMENTATION_CODE: -1' "$output"
 }
+
+certificate() {
+    "$build_tools/apksigner" verify --print-certs "$1" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p'
+}
+old_cert="$(certificate "$baseline/debug/app-debug.apk")"
+new_cert="$(certificate "$standard")"
+isolated_cert="$(keytool -exportcert -keystore "$ANDROID_USER_HOME/debug.keystore" \
+    -storepass android -alias androiddebugkey | sha256sum | cut -d ' ' -f 1)"
+{
+    printf '0.1.1 certificate SHA-256: %s\n0.1.2 certificate SHA-256: %s\n' "$old_cert" "$new_cert"
+    "$build_tools/aapt" dump badging "$baseline/debug/app-debug.apk" | sed -n '1p'
+    "$build_tools/aapt" dump badging "$standard" | sed -n '1p'
+    printf 'APK file SHA-256 (separate from certificate fingerprints):\n'
+    sha256sum "$standard" "$self_hosted"
+} | tee "$evidence/apk-signing.txt"
+test -n "$old_cert"
+test "$old_cert" = "$new_cert"
+test "$new_cert" = "$isolated_cert"
+grep -q "name='$app' versionCode='2'" "$evidence/apk-signing.txt"
+grep -q "name='$app' versionCode='3'" "$evidence/apk-signing.txt"
+"$build_tools/aapt" dump permissions "$standard" | tee "$evidence/standard-permissions.txt"
+"$build_tools/aapt" dump permissions "$self_hosted" | tee "$evidence/self-hosted-permissions.txt"
+sms_permissions='android\.permission\.(READ_SMS|RECEIVE_SMS|SEND_SMS|RECEIVE_MMS|RECEIVE_WAP_PUSH)'
+if grep -E "$sms_permissions" "$evidence/standard-permissions.txt"; then
+    printf 'The standard APK declares an SMS permission.\n' >&2
+    exit 1
+fi
+test "$(grep -E "$sms_permissions" "$evidence/self-hosted-permissions.txt" | wc -l)" -eq 1
+grep -q 'android.permission.RECEIVE_SMS' "$evidence/self-hosted-permissions.txt"
+
+adb -e install "$baseline/debug/app-debug.apk"
+adb -e install "$baseline/androidTest/debug/app-debug-androidTest.apk"
+run_test 'LedgerSmoke#offlineCreateAndConfirm' 'upgrade-01-baseline-ledger'
+sample='微信支付
+支付成功
+状态：支付成功
+支付金额：￥23.50
+交易方向：支出
+交易时间：2026-12-04 10:11:12
+交易单号：CI-UPGRADE-REVIEW-001
+商户：升级前草稿'
+adb -e shell "am start -W -a android.intent.action.SEND -t text/plain -n $app/.MainActivity --es android.intent.extra.TEXT '$sample'"
+for attempt in $(seq 1 10); do
+    adb -e shell uiautomator dump /sdcard/yanledger-upgrade.xml >/dev/null
+    adb -e exec-out cat /sdcard/yanledger-upgrade.xml > "$evidence/upgrade-02-pending-before.xml"
+    if grep -q '升级前草稿' "$evidence/upgrade-02-pending-before.xml"; then break; fi
+    sleep 1
+done
+grep -q '升级前草稿' "$evidence/upgrade-02-pending-before.xml"
+adb -e shell am force-stop "$app"
+
+# Ordinary run-as access to a debuggable APK on this disposable emulator.
+legacy="$(mktemp -d "$RUNNER_TEMP/yanledger-legacy.XXXXXX")"
+adb -e exec-out run-as "$app" cat databases/yanledger.db > "$legacy/yanledger.db"
+if adb -e shell run-as "$app" test -s databases/yanledger.db-wal; then
+    adb -e exec-out run-as "$app" cat databases/yanledger.db-wal > "$legacy/yanledger.db-wal"
+fi
+python3 scripts/ledger-debug-export.py "$legacy/yanledger.db" "$legacy/yanledger-legacy-ci.json"
+
+adb -e install -r "$standard" | tee "$evidence/upgrade-03-install-in-place.txt"
+adb -e install -r "$apks/androidTest/standard/debug/app-standard-debug-androidTest.apk"
+run_test 'LedgerSmoke#retainsConfirmedEntryAndPendingDraftAfterUpgrade' 'upgrade-04-data-after'
+
+# Clear synthetic data only after verifying the in-place upgrade.
+adb -e shell pm clear "$app"
+adb -e push "$legacy/yanledger-legacy-ci.json" /sdcard/Download/yanledger-legacy-ci.json
+run_test 'LedgerSmoke#restoresLegacyDebugExportThroughPicker' 'upgrade-05-debug-export-import'
+adb -e shell pm clear "$app"
 
 run_test 'LedgerSmoke#offlineCreateAndConfirm'
 adb -e shell am force-stop "$app"
@@ -73,3 +147,23 @@ run_test 'LedgerSmoke#rulesUpdateAndRollbackWithoutRestart'
 adb -e shell am force-stop "$app"
 run_test 'LedgerSmoke#settledOrderDetailsThroughAndroidShare'
 run_test 'DraftStoreTest#confirmationAtomicAndSameAmountNotDropped'
+run_test 'RuleAndArchiveTest#signedHttpsRuleChangesTheRunningAndroidRecognizer'
+run_test 'RuleAndArchiveTest#archivePreservesAccountAndTransferAndRejectsCollisionsAtomically'
+run_test 'RuleAndArchiveTest#messagingAndGroupedNotificationsCannotBecomeTransactions'
+
+target="$app.selfhosted"
+adb -e shell cmd connectivity airplane-mode disable
+adb -e install "$self_hosted"
+adb -e install "$apks/androidTest/selfHosted/debug/app-selfHosted-debug-androidTest.apk"
+run_test 'SelfHostedSmoke#optsInThroughAndroidPermissionUi'
+if grep -q 'smsAuthorization=granted' "$evidence/SelfHostedSmoke-optsInThroughAndroidPermissionUi.txt"; then
+    # Use the emulator's telephony console and Android's real protected broadcast.
+    adb -e emu sms send 5550101 '【工商银行】尾号0101 2026-12-04 08:28 支出CNY 17.20元。'
+    adb -e emu sms send 5550100 '【工商银行】尾号0101 2026-12-04 08:29 支出CNY 17.30元。验证码000000'
+    adb -e emu sms send 5550100 '【工商银行】尾号0101 2026-12-04 08:30 支出CNY 18.20元。'
+    run_test 'SelfHostedSmoke#onlyAllowedTransactionBecomesAnAutomaticDraft'
+    run_test 'SelfHostedSmoke#keepsManualSharingWithAutomaticSmsDisabled'
+else
+    grep -q 'smsAuthorization=unavailable' "$evidence/SelfHostedSmoke-optsInThroughAndroidPermissionUi.txt"
+    printf 'Android runtime authorization was unavailable; SMS delivery was not exercised.\n' | tee "$evidence/sms-delivery-unverified.txt"
+fi

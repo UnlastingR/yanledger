@@ -56,16 +56,19 @@ internal class Recognition(private val activeRules: (Source) -> RulePack) {
 
     fun recognize(raw: String, channel: Channel, knownSource: Source? = null): Candidate? {
         if (channel == Channel.SMS) return recognizeSms(raw, activeRules(Source.BANK_SMS))
+        if (channel == Channel.SMS_AUTO) return null
         if (raw.length !in 1..MAX_TEXT_CHARS || '\u0000' in raw) return null
         val lines = raw.lineSequence().map(::normalizeText).filter(String::isNotEmpty).take(151).toList()
         if (lines.size !in 2..150 || lines.any { it.length > 240 }) return null
         val indicated = Source.entries.filter { it.title in lines }
         val source = knownSource ?: indicated.singleOrNull() ?: return null
         if (indicated.any { it != source }) return null
-        if ((channel == Channel.NOTIFICATION || channel == Channel.SMS) &&
-            lines.any { line -> spamWords.any { it in line } }) return null
+        if (channel == Channel.NOTIFICATION && lines.any { line -> spamWords.any { it in line } }) return null
         return adapters.getValue(source).recognize(lines, channel, activeRules(source))
     }
+
+    fun receivedSms(raw: String, bank: BankHint): Candidate? =
+        recognizeSms(raw, activeRules(Source.BANK_SMS), bank)
 }
 
 internal val spamWords = listOf("验证码", "动态码", "校验码", "登录提醒", "优惠券", "营销", "退订")

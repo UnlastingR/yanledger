@@ -14,14 +14,24 @@ concurrency:
 jobs:
   android:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - name: Select JDK 17
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ce00e1cb9492999416e277c375676b73870ab52c # verified 0.1.1 source
+          path: upgrade-fixture
+          persist-credentials: false
+      - name: Select JDK 17 and create a disposable signing certificate
         run: |
-          printf 'JAVA_HOME=%s\n' "$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          android_user="$RUNNER_TEMP/yanledger-android-user"
+          mkdir -p "$android_user"
+          "$JAVA_HOME_17_X64/bin/keytool" -genkeypair -noprompt -keystore "$android_user/debug.keystore" \
+            -storetype JKS -storepass android -keypass android -alias androiddebugkey \
+            -keyalg RSA -keysize 2048 -validity 30 -dname 'CN=YanLedger CI,O=Test,C=US'
+          printf 'JAVA_HOME=%s\nANDROID_USER_HOME=%s\n' "$JAVA_HOME_17_X64" "$android_user" >> "$GITHUB_ENV"
           printf '%s/bin\n' "$JAVA_HOME_17_X64" >> "$GITHUB_PATH"
       - name: Install pinned Android SDK command-line tools
         run: |
@@ -36,16 +46,21 @@ jobs:
           printf 'y\n%.0s' {1..40} | "$sdk/cmdline-tools/12.0/bin/sdkmanager" --sdk_root="$sdk" --licenses
           printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
           printf '%s\n' "$sdk/cmdline-tools/12.0/bin" "$sdk/emulator" "$sdk/platform-tools" >> "$GITHUB_PATH"
-      - name: Build APK and run recognition fixtures
+      - name: Build both APKs and run recognition and HTTPS fixtures
         working-directory: android
         run: |
           sdkmanager --install 'platforms;android-35' 'build-tools;35.0.0'
-          ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+          ./gradlew --no-daemon -PenableSelfHostedSms=true :app:testStandardDebugUnitTest \
+            :app:assembleStandardDebug :app:assembleStandardDebugAndroidTest \
+            :app:assembleSelfHostedDebug :app:assembleSelfHostedDebugAndroidTest
+      - name: Build the 0.1.1 upgrade fixture
+        working-directory: upgrade-fixture/android
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Install emulator and Android 35 system image
         timeout-minutes: 7
         run: sdkmanager --install emulator platform-tools 'system-images;android-35;google_apis;x86_64'
-      - name: Boot a KVM Android emulator and run offline UI checks
-        timeout-minutes: 9
+      - name: Run Android upgrade, offline UI and permission checks on KVM
+        timeout-minutes: 15
         run: bash scripts/android-emulator-smoke.sh
       - name: Preserve debug APK and test evidence
         if: always()
@@ -53,8 +68,9 @@ jobs:
         with:
           name: yanledger-android-debug
           path: |
-            android/app/build/outputs/apk/debug/app-debug.apk
-            android/app/build/test-results/testDebugUnitTest/*.xml
+            android/app/build/outputs/apk/standard/debug/app-standard-debug.apk
+            android/app/build/outputs/apk/selfHosted/debug/app-selfHosted-debug.apk
+            android/app/build/test-results/testStandardDebugUnitTest/*.xml
             android-evidence/
           if-no-files-found: warn
           retention-days: 14

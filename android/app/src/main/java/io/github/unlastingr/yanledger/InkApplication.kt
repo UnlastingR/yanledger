@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 
 class InkApplication : Application() {
     private val rulePrefs by lazy { getSharedPreferences("recognition_rules", MODE_PRIVATE) }
+    private val originPrefs by lazy { getSharedPreferences("recognition_rule_origins", MODE_PRIVATE) }
     private val accessPrefs by lazy { getSharedPreferences("recognition_sources", MODE_PRIVATE) }
 
     internal val rules by lazy {
@@ -20,6 +21,14 @@ class InkApplication : Application() {
             override fun read(source: Source): String? = rulePrefs.getString(source.key, null)
             override fun write(source: Source, value: String): Boolean =
                 rulePrefs.edit().putString(source.key, value).commit()
+        })
+    }
+
+    internal val ruleUpdates by lazy {
+        RuleUpdates(rules, object : RuleOriginStorage {
+            override fun read(source: Source): String? = originPrefs.getString(source.key, null)
+            override fun write(source: Source, value: String?): Boolean =
+                originPrefs.edit().putString(source.key, value).commit()
         })
     }
 

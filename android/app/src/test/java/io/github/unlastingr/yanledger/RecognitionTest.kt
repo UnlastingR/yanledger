@@ -82,6 +82,25 @@ class RecognitionTest {
         assertNull(engine.sharedText(changed))
     }
 
+    @Test fun receivedSmsSeparatesTrustedEntryFromTheShareAndRejectsSecrets() {
+        val sample = samples.first { it.channel == Channel.SMS.key && it.expectedAmount != null }
+        val raw = sample.lines.joinToString("\n")
+        val bank = bundled.getValue(Source.BANK_SMS).banks.first { hint ->
+            hint.senders.any { raw.startsWith("【$it】") }
+        }
+        val allowed = engine.receivedSms(raw, bank)
+        assertEquals(Channel.SMS_AUTO.key, allowed?.channel)
+        assertEquals(sample.expectedAmount, allowed?.amountMinor)
+        assertEquals(sample.expectedDirection, allowed?.direction)
+        assertEquals(Channel.SMS.key, engine.sharedText(raw)?.channel)
+        val another = bundled.getValue(Source.BANK_SMS).banks.first { it.name != bank.name }
+        assertNull(engine.receivedSms(raw, another))
+        assertNull(engine.recognize(raw, Channel.SMS_AUTO))
+        assertNull(engine.receivedSms("$raw 一次性密码 000000", bank))
+        assertNull(engine.receivedSms("$raw 交易登录验证 000000", bank))
+        assertNull(engine.receivedSms(raw.replace(Regex("[0-9]{4}[-/年][0-9]{1,2}[-/月][0-9]{1,2}日? [0-9]{2}:[0-9]{2}"), "日期缺失"), bank))
+    }
+
     @Test fun referencesAndEventDebouncePreserveSamePriceTransactions() {
         val pay = samples.first { it.name == "wechat_payment" }
         val original = recognize(pay)!!

@@ -88,7 +88,7 @@ private enum class Tab(val title: String, val icon: ImageVector) {
 }
 
 private enum class SettingsSection(val title: String) {
-    INPUTS("识别入口"), RULES("规则管理"),
+    INPUTS("识别入口"), RULES("规则管理"), ARCHIVE("账本文件"),
 }
 
 internal data class EditTarget(val row: LedgerRow? = null, val draft: DraftRow? = null)
@@ -318,7 +318,7 @@ private fun Drafts(
     rules: () -> Unit,
 ) {
     var input by remember { mutableStateOf("") }
-    LazyColumn(modifier, contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(modifier.testTag("draft_list"), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween) {
@@ -401,7 +401,27 @@ private fun RecognitionSettings(
     val scope = rememberCoroutineScope()
     val versions by app.rules.versions.collectAsStateWithLifecycle()
     val selected by app.enabledSources.collectAsStateWithLifecycle()
+    val origins by app.ruleUpdates.origins.collectAsStateWithLifecycle()
     var ruleText by remember { mutableStateOf<String?>(null) }
+    var editingOrigin by remember { mutableStateOf<Source?>(null) }
+    var checkingOrigin by remember { mutableStateOf<Source?>(null) }
+
+    fun checkOrigin(source: Source) {
+        if (checkingOrigin != null) return
+        checkingOrigin = source
+        scope.launch {
+            val message = try {
+                safely {
+                    val result = app.ruleUpdates.refresh(source)
+                    if (result.changed) "已启用 ${source.title} v${result.version}"
+                    else "${source.title} v${result.version} 已是当前版本"
+                }
+            } finally {
+                checkingOrigin = null
+            }
+            message?.let { snack.showSnackbar(it) }
+        }
+    }
     fun change(action: () -> String) = scope.launch {
         safely { withContext(Dispatchers.IO) { action() } }?.let { snack.showSnackbar(it) }
     }
@@ -449,10 +469,13 @@ private fun RecognitionSettings(
             items(listOf(Source.WECHAT, Source.ALIPAY)) { source ->
                 SourceToggle(source, Channel.NOTIFICATION, selected, app)
             }
+            item { SmsSettings(app) }
+        } else if (section == SettingsSection.ARCHIVE) {
+            item { LedgerArchiveSettings(app.repository) }
         } else {
             item {
                 Text("识别规则", Modifier.testTag("rules"), style = MaterialTheme.typography.titleLarge)
-                Text("导入更高版本的规则会立即生效。可以回到上一版或恢复内置。")
+                Text("从文件或自己的 HTTPS 规则源更新，保存后立即生效。可切回上一版或恢复内置。")
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedButton(onClick = { picker.launch(arrayOf("application/json", "text/plain")) }) { Text("导入文件") }
                     OutlinedButton(onClick = { ruleText = "" }) { Text("粘贴规则") }
@@ -470,9 +493,32 @@ private fun RecognitionSettings(
                         }
                         TextButton(onClick = { change { app.rules.reset(source); "已恢复内置规则" } }) { Text("恢复内置") }
                     }
+                    val origin = origins[source]
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(onClick = { editingOrigin = source }) {
+                            Text(if (origin == null) "配置 HTTPS 源" else "编辑 HTTPS 源")
+                        }
+                        if (origin != null) {
+                            OutlinedButton(enabled = checkingOrigin == null, onClick = { checkOrigin(source) }) {
+                                Text(if (checkingOrigin == source) "校验中" else "检查更新")
+                            }
+                        }
+                    }
                 }
             }
         }
+    }
+    editingOrigin?.let { source ->
+        RuleOriginDialog(source, origins[source], dismiss = { editingOrigin = null }, save = { url, key ->
+            editingOrigin = null
+            change {
+                app.ruleUpdates.configure(source, url, key)
+                "已保存 ${source.title} 的规则源，可手动检查更新"
+            }
+        }, disconnect = {
+            editingOrigin = null
+            change { app.ruleUpdates.disconnect(source); "已移除规则源，当前规则仍可使用" }
+        })
     }
     ruleText?.let { text ->
         androidx.compose.material3.AlertDialog(
@@ -499,7 +545,7 @@ private fun SourceToggle(source: Source, channel: Channel, selected: Set<Pair<Ch
     }
 }
 
-private suspend fun safely(action: suspend () -> String): String? = try {
+internal suspend fun safely(action: suspend () -> String): String? = try {
     action()
 } catch (e: CancellationException) {
     throw e

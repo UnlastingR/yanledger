@@ -4,14 +4,15 @@
 
 ## Android 试用
 
-当前调试版为 0.1.1，需 Android 8.0（API 26）或更高版本。GitHub Actions 的 **Android MVP** 工作流提供调试 APK 和合成测试证据。
+当前调试版为 0.1.2，需 Android 8.0（API 26）或更高版本。GitHub Actions 的 **Android MVP** 工作流提供标准调试 APK、自托管短信测试 APK 和合成测试证据。
 
 - **账单**按日显示，首页汇总本月分币种收支。点击「记一笔」打开金额键盘，在同一页切换支出、收入和转账，调整分类、账户、日期与备注。金额键盘上方可直接选择账户、打开日期选择器或填写备注。点击已有账单编辑或确认删除。
 - **账户**内置现金和银行卡，可新建 CNY、USD、JPY、KWD 账户。金额按币种最小单位存为整数。转账在一条记录中同时计入转出和转入账户余额，支持同币种账户。
 - **待确认**接收 Android 分享的交易文字，也可直接粘贴。草稿显示来源、规则版本、缺失字段和疑似重复。核对金额、方向、账户、日期、分类和备注后，选择「确认入账」。从待确认页可直接打开「规则设置」。
 - **设置**内单独选择需要观察的支付 App，再经 Android 系统开启页面或通知访问。两个入口默认关闭。系统未提供页面或通知内容时，可以分享文字或手工录入。淘宝仅提供主动文字入口。
-- 交易短信使用分享或粘贴，支持 [覆盖矩阵](docs/coverage.md) 中的合成格式和银行名称提示。APK 无短信读取权限。
-- **规则热替换**在「设置 → 规则管理」可导入单来源 UTF-8 JSON 文件或粘贴 JSON。保存后当前 APK 的下一次识别即使用新版。可切回上一有效版或恢复内置规则。参见 [规则格式和演练](docs/rules.md)。
+- 标准版的银行短信入口是主动分享或粘贴，APK 无敏感短信权限。自托管短信测试版需要另外构建和安装。用户指定银行和发送号码、经系统允许接收新短信后，匹配交易进入待确认。
+- **规则热更新**在「设置 → 规则管理」可导入文件、粘贴 JSON，或验证并下载自己指定的 HTTPS 签名规则。下一次识别立即使用保存后的版本。可切回上一有效版或恢复内置。 [规则格式与自托管演练](docs/rules.md)
+- **账本文件**可在系统文件选择器主动导出或导入账户和已确认账单。 [文件迁移与 APK 签名](docs/signing-and-backup.md)
 
 试试主动分享以下虚构文字。Android 分享菜单中选择「砚账」，或在「待确认」页粘贴。
 
@@ -32,15 +33,16 @@
 
 ```sh
 cd android
-./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+./gradlew --no-daemon :app:testStandardDebugUnitTest :app:assembleStandardDebug :app:assembleStandardDebugAndroidTest
+./gradlew --no-daemon -PenableSelfHostedSms=true :app:assembleSelfHostedDebug
 ```
 
-夹具位于 [cases.json](android/app/src/test/resources/recognition/cases.json)。单元测试报告样本命中、错触发、漏识别、金额和方向结果，以及预热后纯匹配耗时。数据规模、入口和真机缺口见 [覆盖矩阵](docs/coverage.md)。工作流在 GitHub 托管 KVM 模拟器关闭网络后运行真实启动、金额键盘录入、分享识别、重复提示、确认、杀进程重启和规则替换/拒绝/回退测试。产物中包含调试 APK、测试日志和三张验收截图。截图文件为 `01-ledger.png`、`02-quick-entry.png`、`03-recognition-review.png`。截图使用合成交易，表示砚账的界面预览。
+夹具位于 [cases.json](android/app/src/test/resources/recognition/cases.json)。单元测试报告样本命中、错触发、漏识别、金额和方向结果，以及预热后纯匹配耗时。工作流在 GitHub 托管 KVM 模拟器验证离线账本、分享识别、规则签名和回退、档案导入，以及同次临时证书签名的原位升级。自托管测试版通过 Android 权限界面请求授权；只有系统授权成功才会使用模拟器电话接口验证短信投递。产物包含调试 APK、测试日志和三张验收截图。 [覆盖矩阵](docs/coverage.md)截图文件为 `01-ledger.png`、`02-quick-entry.png`、`03-recognition-review.png`。截图使用合成交易，表示砚账的界面预览。
 
 ## 数据与范围
 
-账单、规则和待确认状态存放在本机。Android 云备份和设备迁移排除了数据库、偏好和应用文件。页面与通知原文在内存处理，未写入 Room 或日志。记录级可靠单号仅保留按来源和场景划分的摘要，疑似重复依然保留。账户和分类建议为本地逻辑。
+账单、规则和待确认状态存放在本机。Android 云备份和设备迁移排除了数据库、偏好和应用文件。页面、通知和实时短信原文只在内存处理。联网规则检查由用户触发，只向填写的地址请求规则文件。记录级可靠单号仅保留按来源和场景划分的摘要，疑似重复依然保留。账户和分类建议为本地逻辑。
 
-这一版的页面和通知覆盖是**模拟样式**。真实 App 版本、系统不给节点的页面和通知分发行为需要真机验证。自托管 Go + PostgreSQL 同步后续接续。截图 OCR、远端签名规则源、自动收短信、导入导出、应用级备份恢复、预算和多账本也留待后续。未同步的账目目前只保存在本机，清除应用数据或卸载会丢失。
+这一版的页面和通知覆盖是**模拟样式**。真实 App 版本、系统不给节点的页面和通知分发行为需要真机验证。自托管 Go + PostgreSQL 同步、截图 OCR、通用第三方格式导入、预算和多账本仍待后续。卸载或清除数据前可以导出账户及已确认账单。
 
 [项目最初路线](https://github.com/UnlastingR/yanledger/blob/f8e606984f04fd3cb6077287b28f44b12ff95969/README.md)

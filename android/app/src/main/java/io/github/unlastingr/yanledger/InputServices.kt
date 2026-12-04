@@ -106,6 +106,19 @@ class PageService : AccessibilityService() {
     }
 }
 
+internal fun transactionNotificationText(notification: Notification): String? {
+    if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0 ||
+        notification.category == Notification.CATEGORY_MESSAGE) return null
+    val extras = notification.extras ?: return null
+    if (extras.containsKey(Notification.EXTRA_MESSAGES) ||
+        extras.containsKey(Notification.EXTRA_HISTORIC_MESSAGES)) return null
+    val title = extras.getCharSequence(Notification.EXTRA_TITLE) ?: ""
+    val body = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
+        ?: extras.getCharSequence(Notification.EXTRA_TEXT) ?: return null
+    if (title.length + body.length + 1 > MAX_TEXT_CHARS) return null
+    return "$title\n$body"
+}
+
 class TransactionNotificationService : NotificationListenerService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val events = EventDebouncer()
@@ -114,14 +127,7 @@ class TransactionNotificationService : NotificationListenerService() {
         val source = Source.fromPackage(sbn.packageName) ?: return
         if (source !in setOf(Source.WECHAT, Source.ALIPAY) ||
             Channel.NOTIFICATION to source !in inkApplication.enabledSources.value) return
-        val notification = sbn.notification ?: return
-        if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
-        val extras = notification.extras ?: return
-        val title = extras.getCharSequence(Notification.EXTRA_TITLE) ?: ""
-        val body = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
-            ?: extras.getCharSequence(Notification.EXTRA_TEXT) ?: return
-        if (title.length + body.length + 1 > MAX_TEXT_CHARS) return
-        val text = "$title\n$body"
+        val text = sbn.notification?.let(::transactionNotificationText) ?: return
         if (!events.accept(source.key, digest(text), SystemClock.elapsedRealtime())) return
         scope.launch {
             val candidate = inkApplication.recognition.recognize(text, Channel.NOTIFICATION, source) ?: return@launch

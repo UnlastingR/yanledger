@@ -1,11 +1,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
     <application
         android:name=".InkApplication"
         android:allowBackup="false"
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@drawable/ledger_icon"
-        android:label="砚账"
+        android:label="${appLabel}"
         android:supportsRtl="true"
         android:theme="@style/Theme.YanLedger"
         android:usesCleartextTraffic="false">
