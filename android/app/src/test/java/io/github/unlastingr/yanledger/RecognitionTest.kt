@@ -1,0 +1,149 @@
+package io.github.unlastingr.yanledger
+
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.system.measureNanoTime
+import kotlinx.serialization.Serializable
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@Serializable
+private data class Sample(
+    val name: String,
+    val channel: String,
+    val lines: List<String>,
+    val source: String? = null,
+    val expectedAmount: Long? = null,
+    val expectedDirection: String? = null,
+    val expectedScenario: String? = null,
+    val partial: Boolean = false,
+    val expectedTail: String? = null,
+)
+
+class RecognitionTest {
+    private val bundled = Source.entries.associateWith { source ->
+        parseRule(Files.readString(Path.of("src/main/assets/recognition/${source.key}.json")))
+    }
+    private val samples = javaClass.getResourceAsStream("/recognition/cases.json")!!.reader().use {
+        ledgerJson.decodeFromString<List<Sample>>(it.readText())
+    }
+    private val engine = Recognition(bundled::getValue)
+
+    @Test fun fixtureCoverageAndTiming() {
+        samples.forEach(::evaluate)
+        var falseTriggers = 0
+        var missed = 0
+        var correctAmount = 0
+        var correctDirection = 0
+        val timings = samples.associateWith { sample ->
+            val candidate = recognize(sample)
+            if (sample.expectedScenario == null && candidate != null) falseTriggers++
+            if (sample.expectedScenario != null && candidate == null) missed++
+            if (sample.expectedAmount != null && candidate?.amountMinor == sample.expectedAmount) correctAmount++
+            if (sample.expectedDirection != null && candidate?.direction == sample.expectedDirection) correctDirection++
+            List(20) { measureNanoTime { recognize(sample) } }
+        }
+        println("样本 ${samples.size}，误触发 $falseTriggers，漏识别 $missed，金额 $correctAmount/${samples.count { it.expectedAmount != null }}，方向 $correctDirection/${samples.count { it.expectedDirection != null }}")
+        timings.keys.groupBy { it.source ?: it.lines.first() }.forEach { (source, cases) ->
+            val ordered = cases.flatMap { timings.getValue(it) }.sorted()
+            println("$source · ${cases.size} 夹具 · p50 ${ordered[ordered.size / 2] / 1000} µs · p95 ${ordered[(ordered.size * 95 / 100).coerceAtMost(ordered.lastIndex)] / 1000} µs")
+        }
+    }
+
+    @Test fun ruleUpdateChangesRecognitionAndRollsBack() {
+        val storage = MemoryRuleStorage()
+        val rules = Rules(bundled, storage)
+        val engine = Recognition(rules::active)
+        val old = samples.first { it.name == "wechat_payment" }.lines.joinToString("\n")
+        val changed = old.replace("\n支付成功\n", "\n新版付款凭证\n")
+        val v1 = bundled.getValue(Source.WECHAT)
+        val v2 = v1.copy(version = 2, layouts = v1.layouts.map {
+            if (it.id == "payment") it.copy(titles = listOf("新版付款凭证")) else it
+        })
+        assertNull(engine.sharedText(changed))
+        rules.install(ledgerJson.encodeToString(v2))
+        assertEquals(2, engine.sharedText(changed)?.ruleVersion)
+        assertNull(engine.sharedText(old))
+        assertEquals(2, Rules(bundled, storage).active(Source.WECHAT).version)
+        assertThrows(IllegalArgumentException::class.java) { rules.install("""{"script":"anything"}""") }
+        assertThrows(IllegalArgumentException::class.java) {
+            rules.install(ledgerJson.encodeToString(v2.copy(schemaVersion = 2, version = 3)))
+        }
+        storage.writesAllowed = false
+        assertThrows(IllegalArgumentException::class.java) { rules.reset(Source.WECHAT) }
+        assertEquals(2, engine.sharedText(changed)?.ruleVersion)
+        storage.writesAllowed = true
+        rules.rollback(Source.WECHAT)
+        assertEquals(1, engine.sharedText(old)?.ruleVersion)
+        assertNull(engine.sharedText(changed))
+    }
+
+    @Test fun referencesAndEventDebouncePreserveSamePriceTransactions() {
+        val pay = samples.first { it.name == "wechat_payment" }
+        val original = recognize(pay)!!
+        val repeated = recognize(pay)!!
+        val newRef = pay.lines.map { it.replace("FIXwechatpayment0001", "FIXwechatpayment0002") }
+        val other = recognize(pay.copy(lines = newRef))!!
+        assertNotNull(original.stableKey)
+        assertEquals(original.stableKey, repeated.stableKey)
+        assertTrue(original.stableKey != other.stableKey)
+        assertEquals(original.amountMinor, other.amountMinor)
+        val events = EventDebouncer()
+        assertTrue(events.accept("wechat:1", digest(pay.lines.toString()), 1))
+        assertFalse(events.accept("wechat:1", digest(pay.lines.toString()), 2))
+        assertTrue(events.accept("wechat:1", digest(newRef.toString()), 3))
+        assertTrue(events.accept("wechat:1", digest(pay.lines.toString()), 2001))
+    }
+
+    @Test fun moneyMinorUnitsAndTransferImpact() {
+        assertEquals(123L, Currency.CNY.parseMinor("1.23"))
+        assertEquals(201L, Currency.JPY.parseMinor("201"))
+        assertNull(Currency.JPY.parseMinor("1.01"))
+        assertEquals(1011L, Currency.KWD.parseMinor("1.011"))
+        assertNull(Currency.CNY.parseMinor("9.999"))
+        assertNull(Currency.CNY.parseMinor("0.00"))
+        assertNull(Currency.CNY.parseMinor("-1"))
+        val transfer = Entry("transfer", 123, "CNY", CASH_ID, BANK_ID, date = "2026-12-04")
+        transfer.validate(defaultAccounts)
+        assertEquals(-123L, transfer.accountImpact(CASH_ID))
+        assertEquals(123L, transfer.accountImpact(BANK_ID))
+        assertThrows(IllegalArgumentException::class.java) {
+            transfer.validate(defaultAccounts + (BANK_ID to Account("日元", "JPY")))
+        }
+    }
+
+    private fun recognize(sample: Sample): Candidate? {
+        val channel = Channel.entries.first { it.key == sample.channel }
+        return engine.recognize(sample.lines.joinToString("\n"), channel, sample.source?.let(Source::fromKey))
+    }
+
+    private fun evaluate(sample: Sample) {
+        val candidate = recognize(sample)
+        if (sample.expectedScenario == null) {
+            assertNull(sample.name, candidate)
+        } else {
+            requireNotNull(candidate) { "漏识别 ${sample.name}" }
+            assertEquals(sample.name, sample.expectedScenario, candidate.scenario)
+            assertEquals(sample.name, sample.expectedAmount, candidate.amountMinor)
+            assertEquals(sample.name, sample.expectedDirection, candidate.direction)
+            assertEquals(sample.name, sample.partial, candidate.incomplete)
+            assertEquals(sample.name, sample.expectedTail, candidate.cardTail)
+        }
+    }
+}
+
+private class MemoryRuleStorage : RuleStorage {
+    private val values = mutableMapOf<Source, String>()
+    var writesAllowed = true
+    override fun read(source: Source): String? = values[source]
+    override fun write(source: Source, value: String): Boolean {
+        if (!writesAllowed) return false
+        values[source] = value
+        return true
+    }
+}

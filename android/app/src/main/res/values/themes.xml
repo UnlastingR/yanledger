@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.YanLedger" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F8F5EE</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:colorAccent">#8A3E2D</item>
+    </style>
+</resources>

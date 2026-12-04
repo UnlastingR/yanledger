@@ -1,0 +1,13 @@
+/.env
+/secrets/
+/.idea/
+**/.gradle/
+**/build/
+**/local.properties
+*.iml
+*.jks
+*.keystore
+__pycache__/
+
+**/.kotlin/
+/android-evidence/
