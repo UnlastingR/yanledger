@@ -27,7 +27,14 @@ if [[ "${GITHUB_ACTIONS:-}" == true && ! -w /dev/kvm ]]; then
 fi
 test -r /dev/kvm && test -w /dev/kvm
 emulator -accel-check | tee "$evidence/kvm.txt"
-printf 'no\n' | avdmanager create avd --force --name yanledger-ci --package "$image"
+export ANDROID_AVD_HOME="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/yanledger-avd.XXXXXX")"
+avd_path="$ANDROID_AVD_HOME/yanledger-ci.avd"
+printf 'no\n' | avdmanager create avd --force --name yanledger-ci --package "$image" --path "$avd_path"
+test -s "$avd_path/config.ini"
+# Keep the emulator and SDK manager on the same AVD path even on runner images
+# where the two Android tools use different user configuration directories.
+printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$avd_path" > "$ANDROID_AVD_HOME/yanledger-ci.ini"
+emulator -list-avds | tee "$evidence/avd-list.txt" | grep -Fx yanledger-ci
 emulator -avd yanledger-ci -accel on -no-window -no-audio -no-boot-anim \
     -no-snapshot -gpu swiftshader_indirect > "$evidence/emulator.txt" 2>&1 &
 emulator_pid=$!
