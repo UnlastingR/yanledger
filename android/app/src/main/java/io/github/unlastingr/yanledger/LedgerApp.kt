@@ -1,23 +1,33 @@
 package io.github.unlastingr.yanledger
 
+import android.app.Activity
 import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBox
 import androidx.compose.material.icons.filled.Add
@@ -28,13 +38,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -48,6 +56,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,26 +69,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.math.BigInteger
-import java.time.YearMonth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-private val parchment = Color(0xFFF8F5EE)
-private val ink = Color(0xFF242923)
-private val seal = Color(0xFF873F30)
-private val pine = Color(0xFF23604D)
-private val paper = Color(0xFFFFFDF7)
 
 private enum class Tab(val title: String, val icon: ImageVector) {
     LEDGER("账单", Icons.AutoMirrored.Filled.List),
@@ -107,6 +110,13 @@ internal fun LedgerApp(app: InkApplication, shares: MutableStateFlow<SharedText?
     val ledgerPosition = rememberLazyListState()
     var editor by remember { mutableStateOf<EditTarget?>(null) }
     var addAccount by remember { mutableStateOf(false) }
+    val activity = LocalContext.current as? Activity
+    SideEffect {
+        activity?.window?.let { window ->
+            WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars =
+                tab != Tab.LEDGER || editor != null
+        }
+    }
 
     suspend fun importText(text: String): String {
         val result = withContext(Dispatchers.Default) { app.recognition.sharedText(text) }
@@ -124,18 +134,21 @@ internal fun LedgerApp(app: InkApplication, shares: MutableStateFlow<SharedText?
     }
 
     MaterialTheme(colorScheme = lightColorScheme(
-        primary = seal, primaryContainer = Color(0xFFF4DFD1), onPrimaryContainer = Color(0xFF632D20),
-        secondary = pine, background = parchment, onBackground = ink, surfaceContainer = Color(0xFFF4ECE2),
-        surface = paper, onSurface = ink, surfaceVariant = Color(0xFFF2EBE0), onSurfaceVariant = Color(0xFF514C43),
-        secondaryContainer = Color(0xFFDAEBDF), onSecondaryContainer = Color(0xFF16392F),
+        primary = ledgerJade, primaryContainer = Color(0xFFD9EEE3), onPrimaryContainer = ledgerNight,
+        secondary = ledgerJade, background = ledgerPaper, onBackground = ledgerInk, surfaceContainer = ledgerIvory,
+        surface = ledgerPaper, onSurface = ledgerInk, surfaceVariant = Color(0xFFE9EEE5), onSurfaceVariant = ledgerMuted,
+        secondaryContainer = Color(0xFFDCEDE3), onSecondaryContainer = ledgerNight, error = ledgerClay,
+        outlineVariant = ledgerRule,
     )) {
         val target = editor
         if (target != null) {
-            EntryEditor(target, snapshot.accounts, dismiss = { editor = null }, save = { entry ->
+            EntryEditor(target, snapshot.accounts, dismiss = { editor = null }, save = { entry, again ->
                 app.repository.saveEntry(target.row, entry, target.draft)
                 snack.currentSnackbarData?.dismiss()
-                editor = null
-                tab = Tab.LEDGER
+                if (!again) {
+                    editor = null
+                    tab = Tab.LEDGER
+                }
                 if (target.row == null) ledgerPosition.requestScrollToItem(0)
             }, remove = {
                 target.row?.let { app.repository.deleteEntry(it) }
@@ -144,30 +157,27 @@ internal fun LedgerApp(app: InkApplication, shares: MutableStateFlow<SharedText?
             })
         } else {
             Scaffold(
-                topBar = { TopAppBar(title = {
-                    Column {
-                        Text(if (tab == Tab.LEDGER) "砚账" else tab.title, fontWeight = FontWeight.SemiBold)
-                        if (tab == Tab.LEDGER) Text("本机账本", style = MaterialTheme.typography.labelMedium)
-                    }
-                }) },
-                bottomBar = {
-                    NavigationBar {
-                        Tab.entries.forEach { item ->
-                            NavigationBarItem(selected = tab == item, onClick = { tab = item },
-                                icon = { Icon(item.icon, contentDescription = null) }, label = { Text(item.title) })
-                        }
+                topBar = {
+                    if (tab == Tab.LEDGER) {
+                        Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(ledgerNight))
+                    } else {
+                        TopAppBar(title = { Text(tab.title, fontWeight = FontWeight.SemiBold) })
                     }
                 },
+                bottomBar = { LedgerNavigation(tab) { tab = it } },
                 snackbarHost = { SnackbarHost(snack) },
                 floatingActionButton = {
-                    if (tab == Tab.LEDGER) ExtendedFloatingActionButton(
-                        onClick = { editor = EditTarget() }, icon = { Icon(Icons.Default.Add, null) },
-                        text = { Text("记一笔") })
+                    if (tab == Tab.LEDGER) {
+                        FloatingActionButton(
+                            onClick = { editor = EditTarget() }, modifier = Modifier.size(54.dp).testTag("open_entry"),
+                            containerColor = ledgerJade, contentColor = Color.White, shape = CircleShape,
+                        ) { Icon(Icons.Default.Add, contentDescription = "记一笔", modifier = Modifier.size(26.dp)) }
+                    }
                 },
             ) { padding ->
                 val body = Modifier.fillMaxSize().padding(padding)
                 when (tab) {
-                    Tab.LEDGER -> Dashboard(snapshot, body, ledgerPosition) { editor = EditTarget(row = it) }
+                    Tab.LEDGER -> LedgerHome(snapshot, body, ledgerPosition) { editor = EditTarget(row = it) }
                     Tab.DRAFTS -> Drafts(snapshot, body, importText = { text ->
                         scope.launch { safely { importText(text) }?.let { snack.showSnackbar(it) } }
                     }, edit = { editor = EditTarget(draft = it) }, rules = {
@@ -189,126 +199,29 @@ internal fun LedgerApp(app: InkApplication, shares: MutableStateFlow<SharedText?
 }
 
 @Composable
-private fun Dashboard(snapshot: LedgerSnapshot, modifier: Modifier, state: LazyListState, edit: (LedgerRow) -> Unit) {
-    val month = YearMonth.now()
-    val monthly = remember(snapshot.entries, month) {
-        snapshot.entries.map { it.second }.filter { it.date.startsWith(month.toString()) }.groupBy { it.currency }
-    }
-    val byDay = remember(snapshot.entries) { snapshot.entries.groupBy { it.second.date } }
-    LazyColumn(
-        modifier.testTag("ledger_list"), state = state,
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 96.dp),
-    ) {
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = ink, contentColor = paper),
-                shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("本月收支", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        Text("${month.year} 年 ${month.monthValue} 月", style = MaterialTheme.typography.labelMedium)
-                    }
-                    (listOf("CNY") + monthly.keys).distinct().forEach { code ->
-                        val currency = Currency.valueOf(code)
-                        val entries = monthly[code].orEmpty()
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            MonthlyAmount("收入", currency.format(sum(entries, EntryType.INCOME)), code,
-                                Color(0xFFC8E5CE), Modifier.weight(1f))
-                            MonthlyAmount("支出", currency.format(sum(entries, EntryType.EXPENSE)), code,
-                                Color(0xFFFFCFB9), Modifier.weight(1f))
-                        }
+private fun LedgerNavigation(current: Tab, select: (Tab) -> Unit) {
+    Surface(color = ledgerPaper) {
+        Column {
+            HorizontalDivider(color = ledgerRule)
+            Row(Modifier.fillMaxWidth().navigationBarsPadding().height(55.dp).selectableGroup()) {
+                Tab.entries.forEach { item ->
+                    val selected = current == item
+                    val color = if (selected) ledgerJade else ledgerMuted
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight()
+                            .selectable(selected, role = Role.Tab, onClick = { select(item) }),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+                    ) {
+                        Icon(item.icon, contentDescription = null, modifier = Modifier.size(21.dp), tint = color)
+                        Text(item.title, fontSize = 11.sp, color = color,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
                     }
                 }
             }
         }
-        if (byDay.isEmpty()) item { Text("还没有账单", Modifier.padding(vertical = 24.dp)) }
-        byDay.forEach { (date, entries) ->
-            item(key = date) {
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(date, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall,
-                        color = seal, fontWeight = FontWeight.SemiBold)
-                    Text("${entries.size} 笔", style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            itemsIndexed(entries, key = { _, pair -> pair.first.id }) { index, (row, entry) ->
-                val top = if (index == 0) 14.dp else 0.dp
-                val bottom = if (index == entries.lastIndex) 14.dp else 0.dp
-                Surface(
-                    onClick = { edit(row) },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
-                    color = paper,
-                ) {
-                    LedgerLine(snapshot.accounts, row, entry)
-                }
-                if (index != entries.lastIndex) HorizontalDivider(Modifier.padding(horizontal = 12.dp))
-            }
-        }
     }
 }
-
-@Composable
-private fun MonthlyAmount(label: String, amount: String, currency: String, color: Color, modifier: Modifier) {
-    Column(modifier) {
-        Text("$label · $currency", style = MaterialTheme.typography.labelMedium, color = color)
-        Text(amount, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-    }
-}
-
-@Composable
-private fun LedgerLine(accounts: Map<String, Account>, row: LedgerRow, entry: Entry) {
-    val kind = EntryType.fromWire(entry.type)
-    val category = kind.categories.firstOrNull { it.id == entry.category }?.label
-    val label = category ?: kind.label
-    val from = accounts[entry.accountId]?.name.orEmpty()
-    val to = accounts[entry.toAccountId]?.name
-    val source = row.record.origin?.let(Source::fromKey)?.title
-    val color = when (kind) {
-        EntryType.INCOME -> pine
-        EntryType.EXPENSE -> seal
-        EntryType.TRANSFER -> Color(0xFF4C5862)
-    }
-    val prefix = when (kind) {
-        EntryType.INCOME -> "+"
-        EntryType.EXPENSE -> "−"
-        EntryType.TRANSFER -> ""
-    }
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Surface(color = color.copy(alpha = .10f), shape = RoundedCornerShape(9.dp)) {
-            Text(label.take(2), Modifier.padding(horizontal = 7.dp, vertical = 7.dp),
-                style = MaterialTheme.typography.labelMedium, color = color)
-        }
-        Column(Modifier.weight(1f)) {
-            Text(entry.note.ifBlank { label }, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
-            Text(
-                listOfNotNull(category.takeIf { entry.note.isNotBlank() },
-                    if (to == null) from else "$from → $to", source).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Column(horizontalAlignment = Alignment.End) {
-            Text(prefix + Currency.valueOf(entry.currency).format(entry.amountMinor),
-                fontWeight = FontWeight.SemiBold, color = color)
-            Text(entry.currency, style = MaterialTheme.typography.labelSmall)
-        }
-    }
-}
-
-private fun sum(entries: List<Entry>, type: EntryType): BigInteger =
-    entries.filter { it.type == type.wire }.fold(BigInteger.ZERO) { total, item ->
-        total + BigInteger.valueOf(item.amountMinor)
-    }
 
 @Composable
 private fun Drafts(
@@ -337,7 +250,7 @@ private fun Drafts(
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("$source · $channel", style = MaterialTheme.typography.labelLarge, color = pine)
+                        Text("$source · $channel", style = MaterialTheme.typography.labelLarge, color = ledgerJade)
                         Text("v${candidate.ruleVersion}", style = MaterialTheme.typography.labelMedium)
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -357,7 +270,7 @@ private fun Drafts(
                             Text("疑似重复，请核对已有草稿和账单", Modifier.fillMaxWidth().padding(8.dp),
                                 style = MaterialTheme.typography.bodySmall)
                         }
-                    } else if (candidate.incomplete) Text("有字段待核对", color = seal)
+                    } else if (candidate.incomplete) Text("有字段待核对", color = ledgerClay)
                     Button(onClick = { edit(row) }, modifier = Modifier.align(Alignment.End)) { Text("核对草稿") }
                 }
             }

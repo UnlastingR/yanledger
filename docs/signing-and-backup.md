@@ -2,7 +2,7 @@
 
 砚账标准版的应用 ID 是 `io.github.unlastingr.yanledger`。自托管短信测试版使用 `io.github.unlastingr.yanledger.selfhosted`，可并行安装，各自有独立的本地账本。长期原位升级需要沿用相同应用 ID、受同一证书信任的签名，以及递增的 `versionCode`。公开 CI 的预览 APK 每次以该 job 独立的临时证书构建。
 
-本项目 CI 从已验收的 0.1.1 源码构建 `versionCode=2`，与 `versionCode=4` 的 0.1.3 标准版使用本 job 同一个临时测试证书。模拟器用 0.1.1 写入虚构账单和待确认草稿，直接覆盖安装新版，再在界面核对两条数据，同时验证 Room 从版本 1 迁移到版本 2。证书 SHA-256 指纹与 APK 文件 SHA-256 是两个不同的值，都记录在 `android-evidence/apk-signing.txt`。CI 的私钥只在 runner 临时目录内使用。
+本项目 CI 从已验收的 0.1.1 源码构建 `versionCode=2`，与 `versionCode=5` 的 0.1.4 标准版使用本 job 同一个临时测试证书。模拟器用 0.1.1 写入虚构账单和待确认草稿，直接覆盖安装新版，再在界面核对两条数据，同时验证 Room 从版本 1 迁移到版本 2。证书 SHA-256 指纹与 APK 文件 SHA-256 是两个不同的值，都记录在 `android-evidence/apk-signing.txt`。CI 的私钥只在 runner 临时目录内使用。
 
 ## 由自己管理后续 APK 的签名
 
@@ -18,7 +18,7 @@
 
 0.1.0 和 0.1.1 没有内建文件导出。继续保留旧预览安装可以保留账本。旧预览卸载、清除数据或更换手机不会自动把账目带到新版。
 
-`scripts/ledger-debug-export.py` 接收一份用 Android 标准 `run-as` 复制出来的 0.1.1 调试数据库。CI 只在 GitHub 托管的模拟器上验证该操作，且数据库里全是虚构数据。设备须允许调试并且原 APK 可调试；无法读取时保留原安装。下面是针对测试模拟器的复现命令，运行前先选一个本机临时目录。原始数据库可能含待确认和去重数据，应像账单一样保护。
+`scripts/ledger-debug-export.py` 接收一份用 Android 标准 `run-as` 复制出来的旧调试数据库。GitHub 托管模拟器分别验证了 0.1.1 源码构建和公开的 0.1.0 APK。0.1.0 的模拟账单经文件选择器导入新版，同时验证了不同签名下 Android 会拒绝覆盖安装。数据库里全是虚构数据。 [0.1.0 实包迁移证据](https://github.com/UnlastingR/yanledger/actions/runs/47289940681/artifacts/15820817671)设备须允许调试并且原 APK 可调试；无法读取时保留原安装。下面是针对测试模拟器的复现命令，运行前先选一个本机临时目录。原始数据库可能含待确认和去重数据，应像账单一样保护。
 
 ```sh
 umask 077
@@ -31,4 +31,4 @@ fi
 python3 /path/to/yanledger/scripts/ledger-debug-export.py yanledger.db YanLedger-import.json
 ```
 
-在新版文件选择器中导入转换后的 JSON，并核对账单。转换只导出账户和已确认账单。旧版本、发行签名包及实际设备的 USB 调试条件仍需分别验证。
+在新版文件选择器中导入转换后的 JSON，并核对账单。转换只导出账户和已确认账单。其他构建和实际设备的 USB 调试条件仍需分别验证。

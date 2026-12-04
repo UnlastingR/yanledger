@@ -1,4 +1,4 @@
-"""Convert a local copy of the debuggable v0.1.1 database to a ledger archive."""
+"""Convert a local copy of a debuggable YanLedger v1 database to a ledger archive."""
 
 import argparse
 import json

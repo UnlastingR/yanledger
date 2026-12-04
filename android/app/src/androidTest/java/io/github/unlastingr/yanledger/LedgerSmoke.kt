@@ -6,6 +6,7 @@ import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -25,6 +26,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiSelector
 import java.time.LocalDate
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -51,10 +53,10 @@ class LedgerSmoke {
         enterAmount("12.50")
         selectCategory("food")
         evidenced("02-quick-entry")
-        compose.onNodeWithTag("amount_note").performClick()
-        compose.onNodeWithTag("entry_note").performScrollTo().performTextInput("手记验收")
-        compose.onNodeWithTag("entry_date").performScrollTo()
-            .performTextReplacement(LocalDate.now().minusDays(1).toString())
+        writeNote("手记验收")
+        compose.onNodeWithTag("amount_date").performClick()
+        compose.onNodeWithTag("entry_date").performTextReplacement(LocalDate.now().minusDays(1).toString())
+        compose.onNodeWithText("应用日期").performClick()
         compose.onNodeWithTag("entry_save").performClick()
         await("手记验收")
 
@@ -68,8 +70,7 @@ class LedgerSmoke {
         openQuickEntry()
         compose.onNodeWithTag("entry_type_transfer").performClick()
         enterAmount("8")
-        compose.onNodeWithTag("amount_collapse").performClick()
-        findText("转入账户 · 请选择").performScrollTo().performClick()
+        findText("转入账户 · 请选择").performClick()
         findText("银行卡").performClick()
         compose.onNodeWithTag("entry_save").performClick()
         await("现金 → 银行卡")
@@ -78,8 +79,7 @@ class LedgerSmoke {
         await("核对草稿")
         findText("核对草稿").performClick()
         await("餐饮", substring = true)
-        compose.onNodeWithTag("entry_amount").performClick()
-        findText("清空").performClick()
+        compose.onNodeWithTag("amount_clear").performClick()
         enterAmount("18.30")
         compose.onNodeWithTag("entry_save").performClick()
         await("模拟茶室")
@@ -94,6 +94,29 @@ class LedgerSmoke {
         findText("丢弃").performClick()
         findText("确认丢弃").performClick()
         await("暂无待确认草稿")
+    }
+
+    @Test fun recordsConsecutivelyWithoutLeavingTheEditor() {
+        openQuickEntry()
+        selectCategory("transport")
+        enterAmount("4.20")
+        writeNote("连续录入首笔")
+        compose.onNodeWithTag("entry_again").assertIsDisplayed().performClick()
+        await("添加备注")
+        compose.onNodeWithTag("entry_amount_value", useUnmergedTree = true).assertTextEquals("0")
+        compose.onNodeWithTag("entry_category_transport").assertIsSelected()
+        enterAmount("2.10")
+        compose.onNodeWithTag("entry_save").assertIsDisplayed().performClick()
+        await("本月收支")
+        scrollLedgerTo("连续录入首笔")
+        findText("连续录入首笔").assertIsDisplayed()
+        scrollLedgerTo("−2.10")
+        findText("−2.10").assertIsDisplayed()
+    }
+
+    @Test fun capturesTheSameWorkflowAt412dp() {
+        assertEquals(412, activity.resources.configuration.screenWidthDp)
+        offlineCreateAndConfirm()
     }
 
     @Test fun retainsConfirmedEntryAndPendingDraftAfterUpgrade() {
@@ -166,8 +189,8 @@ class LedgerSmoke {
         findText("模拟茶室").assertIsDisplayed()
         evidenced("ledger-after-restart")
         findText("模拟茶室").performClick()
-        compose.onNodeWithTag("entry_note").performScrollTo().performTextReplacement("模拟茶室·已编辑")
-        findText("保存账单").performClick()
+        writeNote("模拟茶室·已编辑")
+        compose.onNodeWithTag("entry_save").performClick()
         await("模拟茶室·已编辑")
         scrollLedgerTo("手记验收")
         findText("手记验收").performClick()
@@ -288,10 +311,16 @@ class LedgerSmoke {
                 ViewCompat.getRootWindowInsets(activity.window.decorView)?.isVisible(WindowInsetsCompat.Type.ime()) != true
             }
         }
-        findText("记一笔").performClick()
+        compose.onNodeWithTag("open_entry").performClick()
         compose.waitUntil(8_000) {
             compose.onAllNodesWithTag("amount_keypad").fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
         }
+    }
+
+    private fun writeNote(text: String) {
+        compose.onNodeWithTag("amount_note").performClick()
+        compose.onNodeWithTag("entry_note").performTextReplacement(text)
+        compose.onNodeWithText("应用备注").performClick()
     }
 
     private fun enterAmount(value: String) {
@@ -323,7 +352,11 @@ class LedgerSmoke {
         // The hosted test app contains only scripted, fictional purchases.
         val device = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
         val folder = "/sdcard/Download/yanledger-evidence"
-        listOf("mkdir -p $folder", "screencap -p $folder/$label.png").forEach { command ->
+        val layoutSample = label in setOf("01-ledger", "02-quick-entry", "03-recognition-review")
+        val width = activity.resources.configuration.screenWidthDp
+        if (layoutSample) check(width == 320 || width == 412) { "Unexpected preview width $width dp" }
+        val filename = if (layoutSample && width == 412) "412dp-$label" else label
+        listOf("mkdir -p $folder", "screencap -p $folder/$filename.png").forEach { command ->
             android.os.ParcelFileDescriptor.AutoCloseInputStream(device.uiAutomation.executeShellCommand(command))
                 .use { it.readBytes() }
         }
