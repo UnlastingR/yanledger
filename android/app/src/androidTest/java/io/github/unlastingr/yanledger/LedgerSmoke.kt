@@ -200,7 +200,7 @@ class LedgerSmoke {
     }
 
     private fun share(text: String) {
-        activity.runOnUiThread {
+        compose.runOnUiThread {
             activity.startActivity(Intent(Intent.ACTION_SEND).apply {
                 setClass(activity, MainActivity::class.java)
                 type = "text/plain"
@@ -228,7 +228,8 @@ class LedgerSmoke {
 
     private fun await(text: String, substring: Boolean = false) {
         compose.waitUntil(12_000) {
-            compose.onAllNodesWithText(text, substring = substring, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithText(text, substring = substring, useUnmergedTree = true)
+                .fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
         }
     }
 
