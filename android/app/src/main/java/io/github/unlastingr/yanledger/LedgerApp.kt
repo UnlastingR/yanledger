@@ -123,7 +123,8 @@ internal fun LedgerApp(app: InkApplication, shares: MutableStateFlow<SharedText?
     }
 
     MaterialTheme(colorScheme = lightColorScheme(
-        primary = seal, secondary = pine, background = parchment, onBackground = ink,
+        primary = seal, primaryContainer = Color(0xFFF4DFD1), onPrimaryContainer = Color(0xFF632D20),
+        secondary = pine, background = parchment, onBackground = ink, surfaceContainer = Color(0xFFF4ECE2),
         surface = paper, onSurface = ink, surfaceVariant = Color(0xFFF2EBE0), onSurfaceVariant = Color(0xFF514C43),
         secondaryContainer = Color(0xFFDAEBDF), onSecondaryContainer = Color(0xFF16392F),
     )) {
@@ -131,6 +132,7 @@ internal fun LedgerApp(app: InkApplication, shares: MutableStateFlow<SharedText?
         if (target != null) {
             EntryEditor(target, snapshot.accounts, dismiss = { editor = null }, save = { entry ->
                 app.repository.saveEntry(target.row, entry, target.draft)
+                snack.currentSnackbarData?.dismiss()
                 editor = null
                 tab = Tab.LEDGER
                 if (target.row == null) ledgerPosition.requestScrollToItem(0)

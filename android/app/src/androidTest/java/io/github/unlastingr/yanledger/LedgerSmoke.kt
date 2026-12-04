@@ -235,6 +235,8 @@ class LedgerSmoke {
     }
 
     private fun evidenced(label: String) {
+        compose.mainClock.advanceTimeBy(350)
+        compose.waitForIdle()
         // The hosted test app contains only scripted, fictional purchases.
         val device = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
         val folder = "/sdcard/Download/yanledger-evidence"
